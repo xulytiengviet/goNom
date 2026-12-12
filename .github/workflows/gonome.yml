@@ -121,6 +121,12 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Glyph/dictionary restricted-token self-test failed: $($p.ExitCode)" }
           Get-FileHash $path -Algorithm SHA256
           if ((Get-ChildItem isolated -File).Count -ne 1 -or (Get-ChildItem isolated -Directory).Count -ne 0) { throw 'Single-file contract broken' }
+      # Quarantined internal artifact for independent scanning only; never a release.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: INTERNAL-UNSIGNED-QUARANTINE-${{ matrix.label }}
+          path: isolated/goNom.exe
+          retention-days: 3
       - name: Microsoft Defender audit (fail closed)
         run: |
           $mp = Get-MpComputerStatus
@@ -137,3 +143,39 @@ jobs:
         with:
           name: INTERNAL-AUDIT-goNom-${{ matrix.label }}
           path: isolated/goNom.exe
+  independent-clamav:
+    needs: [package, windows]
+    if: always() && needs.package.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: INTERNAL-UNSIGNED-QUARANTINE-*
+          path: quarantine
+      - name: Install separately maintained scanner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clamav clamav-freshclam
+      - name: Update signatures and audit exact binary bytes
+        run: |
+          mkdir -p "$PWD/clamdb" "$PWD/reports"
+          printf 'DatabaseDirectory %s\nDatabaseMirror database.clamav.net\nDatabaseOwner %s\n' "$PWD/clamdb" "$(id -un)" > freshclam.audit.conf
+          freshclam --config-file="$PWD/freshclam.audit.conf" --stdout | tee reports/signature-update.txt
+          test ${PIPESTATUS[0]} -eq 0
+          test -e clamdb/daily.cvd -o -e clamdb/daily.cld
+          clamscan --version --database="$PWD/clamdb" | tee reports/scanner-version.txt
+          for arch in win32-x86 win64-x64; do
+            file="quarantine/INTERNAL-UNSIGNED-QUARANTINE-$arch/goNom.exe"
+            test -s "$file"
+            sha256sum "$file" | tee "reports/$arch.sha256"
+            clamscan --database="$PWD/clamdb" --stdout --allmatch=yes --max-filesize=100M --max-scansize=200M "$file" | tee "reports/$arch.scan.txt"
+            test ${PIPESTATUS[0]} -eq 0
+            grep -Eq 'Scanned files:[[:space:]]+1' "reports/$arch.scan.txt"
+            grep -Eq 'Infected files:[[:space:]]+0' "reports/$arch.scan.txt"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: preliminary-clamav-reports
+          path: reports/
+          if-no-files-found: warn

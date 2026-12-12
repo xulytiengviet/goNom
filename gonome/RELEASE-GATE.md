@@ -11,3 +11,5 @@ CI produces INTERNAL-AUDIT artifacts only on automated gate success. No release 
 
 ## Evidence and enforcement
 See audit/CLEAN-WINDOWS-QA.md, audit/evidence.template.json and audit/verify_release.ps1. A genuine non-admin run uses --standard-user-test. The developer verifier rejects missing evidence, mismatched hashes, wrong architectures, untrusted signature/publisher or absent timestamp. Raw reports require independent human review; no automatic release occurs. Do not treat the blank evidence template as PASS.
+
+CI quarantine: unsigned binaries are retained briefly only for scanner input, not for user download. ClamAV uses independently maintained current signatures and checks the exact SHA-256 of each candidate; unavailable or failed scanner blocks acceptance. It is preliminary and does not replace scanning the final signed binaries. Defender inactivity is not a detection but is a failed verification gate.

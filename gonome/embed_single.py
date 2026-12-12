@@ -42,6 +42,8 @@ def main():
     variants={(ord(s[i-1]),ord(c)) for row in rows for s in [row[0]] for i,c in enumerate(s) if i and is_vs(ord(c))}
     needed=set(bases)|set(range(32,127))|{ord(c) for line in (a.dist/'lua/hannom-telex-syllables.tsv').read_text(encoding='utf-8').splitlines() if not line.startswith('#') for c in (line.split('\t')[1] if '\t' in line else '')}
     minh=a.minh_font.read_bytes()
+    if sha(minh)!='17464861b90a10f97d4184939a613d4dad77ee7fa4d21bdac30517b20dd80bae':
+        raise SystemExit('Minh Nguyen SHA256 lock mismatch')
     if hashlib.sha1(b'blob '+str(len(minh)).encode()+b'\x00'+minh).hexdigest()!='906980b53acff826d5ca2bfde66685c6054b0641':
         raise SystemExit('Minh Nguyen pinned Git blob mismatch')
     sources=[('MinhNguyen-Regular.ttf',minh),('NomNaTong-Regular.ttf',nom)]
