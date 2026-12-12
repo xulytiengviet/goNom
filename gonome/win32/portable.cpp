@@ -19,15 +19,9 @@
 namespace fs=std::filesystem;
 using W=std::wstring;
 static HWND input,output,list,mode,status;static HFONT hana;static WNDPROC oldInput;
+static IDWriteFontFace* renderFace=nullptr;
 static HANDLE privateFont=nullptr;static size_t rowCount=0;static std::unordered_set<UINT32> required;
-static W lower(W s){for(auto& c:s)if(c>=L'A'&&c<=L'Z')c+=32;return s;}
-static W normalized(W s){
- s=lower(s);
- while(!s.empty()&&s.back()==L' ')s.pop_back();
- for(size_t p=0;(p=s.find(L"uwow",p))!=W::npos;)s.replace(p,4,L"uow");
- W out,part;auto add=[&](){if(!part.empty()&&part.back()==L'z')part.pop_back();out+=part;part.clear();};
- for(auto c:s){if(c==L' '||c==L'\''){add();out+=L' ';}else part+=c;}add();return out;
-}
+#include "normalize.h"
 static void collect(W s){
  for(size_t i=0;i<s.size();++i){UINT32 c=s[i];if(c>=0xd800&&c<=0xdbff&&i+1<s.size()){UINT32 lo=s[++i];if(lo<0xdc00||lo>0xdfff)throw std::runtime_error("Invalid UTF16");c=0x10000+((c-0xd800)<<10)+(lo-0xdc00);}
  if((c>=0xfe00&&c<=0xfe0f)||(c>=0xe0100&&c<=0xe01ef))continue;required.insert(c);}
@@ -71,7 +65,7 @@ static void load_font(){
  if(ok)ok=SUCCEEDED(factory->GetGdiInterop(&interop));
  if(ok)ok=SUCCEEDED(interop->CreateFontFaceFromHdc(dc,&face));
  if(ok){std::vector<UINT32> cp(required.begin(),required.end());std::vector<UINT16> glyph(cp.size());ok=SUCCEEDED(face->GetGlyphIndices(cp.data(),static_cast<UINT32>(cp.size()),glyph.data()))&&std::all_of(glyph.begin(),glyph.end(),[](UINT16 g){return g!=0;});}
- if(face)face->Release();if(interop)interop->Release();if(factory)factory->Release();
+ if(ok&&face){renderFace=face;renderFace->AddRef();}if(face)face->Release();if(interop)interop->Release();if(factory)factory->Release();
  SelectObject(dc,old);DeleteDC(dc);if(!ok)throw std::runtime_error("Font family or glyph audit failed");
 }
 static void load(){
@@ -114,6 +108,21 @@ static void refresh(bool reset=true){
  W label=L"Âm: "+r+L" | "+std::to_wstring(candidates.size())+L" ứng viên | Trang "+std::to_wstring(page+1)+(selectMode?L" | Chọn số":L"");
  SetWindowTextW(status,label.c_str());
 }
+// Draw exact glyph indices for Hán-Nôm candidates, including supplementary IVS.
+static bool draw_candidate(HDC dc,const W& s,int x,int y){
+ if(!renderFace)return false;
+ std::vector<UINT16> glyphs;
+ for(size_t i=0;i<s.size();++i){
+  UINT32 c=s[i];if(c>=0xd800&&c<=0xdbff&&i+1<s.size()){UINT32 lo=s[++i];c=0x10000+((c-0xd800)<<10)+(lo-0xdc00);}
+  UINT32 selector=0;
+  if(i+2<s.size()&&s[i+1]>=0xdb40&&s[i+1]<=0xdb40&&s[i+2]>=0xdd00&&s[i+2]<=0xddef){selector=0x10000+((s[i+1]-0xd800)<<10)+(s[i+2]-0xdc00);i+=2;}
+  UINT16 g=0;
+  if(selector){for(const auto& item:variants)if(item.base==c&&item.selector==selector)g=static_cast<UINT16>(item.glyph);}
+  else if(FAILED(renderFace->GetGlyphIndices(&c,1,&g)))return false;
+  if(!g)return false;glyphs.push_back(g);
+ }
+ return ExtTextOutW(dc,x,y,ETO_GLYPH_INDEX,nullptr,reinterpret_cast<LPCWSTR>(glyphs.data()),static_cast<UINT>(glyphs.size()),nullptr)!=0;
+}
 static void append(W s){SendMessageW(output,EM_SETSEL,-1,-1);SendMessageW(output,EM_REPLACESEL,TRUE,reinterpret_cast<LPARAM>(s.c_str()));SetWindowTextW(input,L"");SetFocus(input);}
 static void choose(size_t i){size_t at=page*12+i;if(at<candidates.size())append(candidates[at]);}
 static LRESULT CALLBACK input_proc(HWND h,UINT m,WPARAM w,LPARAM l){
@@ -142,11 +151,13 @@ static HWND control(HWND h,const wchar_t* cls,const wchar_t* caption,DWORD style
 }
 static LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
  switch(m){
+ case WM_MEASUREITEM:{auto* mi=reinterpret_cast<MEASUREITEMSTRUCT*>(l);if(mi->CtlID==3){mi->itemHeight=25;return TRUE;}break;}
+ case WM_DRAWITEM:{auto* di=reinterpret_cast<DRAWITEMSTRUCT*>(l);if(di->CtlID==3&&di->itemID!=UINT(-1)){auto old=SelectObject(di->hDC,hana);FillRect(di->hDC,&di->rcItem,GetSysColorBrush((di->itemState&ODS_SELECTED)?COLOR_HIGHLIGHT:COLOR_WINDOW));SetBkMode(di->hDC,TRANSPARENT);SetTextColor(di->hDC,GetSysColor((di->itemState&ODS_SELECTED)?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT));auto i=page*12+di->itemID;if(i<candidates.size()){W line=std::to_wstring(di->itemID+1)+L". "+candidates[i]+L"   "+reading(text(input));if(!draw_candidate(di->hDC,line,di->rcItem.left+3,di->rcItem.top+1))TextOutW(di->hDC,di->rcItem.left+3,di->rcItem.top+1,L"[glyph error]",13);}SelectObject(di->hDC,old);return TRUE;}break;}
  case WM_CREATE:{
   mode=control(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,16,12,150,140,1);SendMessageW(mode,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"VNI"));SendMessageW(mode,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Telex"));SendMessageW(mode,CB_SETCURSEL,0,0);
   control(h,L"STATIC",L"Tắt UniKey/EVKey hoặc chuyển ABC trước khi nhập.",0,180,16,490,24,0);
   input=control(h,L"EDIT",L"",WS_BORDER|ES_AUTOHSCROLL|WS_TABSTOP,16,48,650,30,2);SendMessageW(input,EM_SETLIMITTEXT,64,0);
-  list=control(h,L"LISTBOX",L"",WS_BORDER|WS_VSCROLL|LBS_NOTIFY,16,116,650,310,3);
+  list=control(h,L"LISTBOX",L"",WS_BORDER|WS_VSCROLL|LBS_NOTIFY|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS,16,116,650,310,3);
   status=control(h,L"STATIC",L"",0,16,86,650,24,0);
   output=control(h,L"EDIT",L"",WS_BORDER|ES_MULTILINE|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,16,436,650,130,4);
   control(h,L"BUTTON",L"Chọn dòng",BS_PUSHBUTTON,16,576,115,30,5);
@@ -160,7 +171,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
   auto id=LOWORD(w),event=HIWORD(w);
   if((id==2&&event==EN_CHANGE)||(id==1&&event==CBN_SELCHANGE))refresh();
   if((id==3&&event==LBN_DBLCLK)||id==5){auto i=SendMessageW(list,LB_GETCURSEL,0,0);if(i>=0)choose(static_cast<size_t>(i));}
-  if(id==6){W msg=L"Từ điển: "+std::to_wstring(rowCount)+L" bản ghi\nGlyph cơ sở: "+std::to_wstring(required.size())+L"\nFont nhúng: goNom Han (Nom Na Tong + Jigmo)";MessageBoxW(h,msg.c_str(),L"goNom Audit",MB_OK);}
+  if(id==6){W msg=L"Từ điển: "+std::to_wstring(rowCount)+L" bản ghi\nGlyph cơ sở: "+std::to_wstring(required.size())+L"\nFont nhúng: goNom Han (Minh Nguyen + Nom Na Tong + Jigmo)";MessageBoxW(h,msg.c_str(),L"goNom Audit",MB_OK);}
   if(id==7){auto license=widen(read_checked(105))+L"\r\n\r\n"+widen(read_checked(106));MessageBoxW(h,license.c_str(),L"goNom — Font attribution",MB_OK);}
   if(id==8){SendMessageW(output,EM_SETSEL,0,-1);SendMessageW(output,WM_COPY,0,0);}
   return 0;}
@@ -171,7 +182,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int show){
  bool test=W(cmd)==L"--self-test";
  try{
-  struct FontCleanup{~FontCleanup(){if(hana)DeleteObject(hana);if(privateFont)RemoveFontMemResourceEx(privateFont);}} cleanup;
+  struct FontCleanup{~FontCleanup(){if(renderFace)renderFace->Release();if(hana)DeleteObject(hana);if(privateFont)RemoveFontMemResourceEx(privateFont);}} cleanup;
   // Run identical input initialization under a restricted impersonation token in CI.
   std::unique_ptr<RestrictedTest> restricted;
   if(test)restricted=std::make_unique<RestrictedTest>();
@@ -196,8 +207,11 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int show){
    if(text(output).find(L"hán")==W::npos)return 1;
    SendMessageW(mode,CB_SETCURSEL,0,0);SetWindowTextW(input,L"nom6");refresh();
    if(candidates.empty())return 1;
-   SetWindowTextW(input,L"han2");refresh();
-   if(candidates.size()>=12&&SendMessageW(list,LB_GETCOUNT,0,0)!=12)return 1;
+   SendMessageW(mode,CB_SETCURSEL,1,0);SetWindowTextW(input,L"phi");refresh();
+   if(candidates.size()<24||SendMessageW(list,LB_GETCOUNT,0,0)!=12)return 1;
+   SendMessageW(input,WM_KEYDOWN,VK_RIGHT,0);if(page!=1||SendMessageW(list,LB_GETCOUNT,0,0)!=12)return 1;
+   SendMessageW(input,WM_KEYDOWN,VK_LEFT,0);if(page!=0)return 1;
+   HDC dc=CreateCompatibleDC(nullptr);auto old=SelectObject(dc,hana);bool rendered=draw_candidate(dc,L"𠸠󠄁",0,0);SelectObject(dc,old);DeleteDC(dc);if(!rendered)return 1;
    DestroyWindow(h);return 0;
   }
   ShowWindow(h,show);UpdateWindow(h);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return 0;

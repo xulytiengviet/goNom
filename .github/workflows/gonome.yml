@@ -38,13 +38,24 @@ jobs:
               assert d['menu']['page_size']==12
               assert d['translator']['dictionary']=='hannom-telex'
           PY
+      - name: Independent C++ dictionary regression
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra gonome/tests/normalize_test.cpp -o build/normalize-test
+          build/normalize-test dist/hannom-telex.dict.yaml dist/lua/gonome-vni.tsv | tee normalize-audit.txt
+          test ${PIPESTATUS[0]} -eq 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: normalize-audit
+          path: normalize-audit.txt
       - name: Build audited font and embedded resources
         run: |
           python3 -m venv .fontvenv
           .fontvenv/bin/pip install fonttools==4.60.1
           curl --fail --location --retry 2 --max-time 180 -o jigmo.zip https://kamichikoichi.github.io/jigmo/Jigmo-20250912.zip
           curl --fail --location --retry 2 --max-time 180 -o NomNaTong.ttf https://github.com/nomfoundation/font/releases/download/v5.20/NomNaTong-Regular.ttf
-          .fontvenv/bin/python gonome/embed_single.py --dist dist --font-zip jigmo.zip --nom-font NomNaTong.ttf --out embedded
+          curl --fail --location --retry 2 --max-time 180 -o MinhNguyen.ttf 'https://raw.githubusercontent.com/TKYKmori/Minh-Nguyen/9f6510f3a658b741664dd270267aa6a1a7084dc3/Minh%20Nguyen%20Regular.ttf'
+          .fontvenv/bin/python gonome/embed_single.py --dist dist --font-zip jigmo.zip --nom-font NomNaTong.ttf --minh-font MinhNguyen.ttf --out embedded
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -110,6 +121,18 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Glyph/dictionary restricted-token self-test failed: $($p.ExitCode)" }
           Get-FileHash $path -Algorithm SHA256
           if ((Get-ChildItem isolated -File).Count -ne 1 -or (Get-ChildItem isolated -Directory).Count -ne 0) { throw 'Single-file contract broken' }
+      - name: Microsoft Defender audit (fail closed)
+        run: |
+          $mp = Get-MpComputerStatus
+          if (!$mp.AntivirusEnabled -or !$mp.RealTimeProtectionEnabled) { throw 'Defender not active; independent scan required' }
+          Update-MpSignature -ErrorAction Stop
+          $mp = Get-MpComputerStatus
+          if ($mp.AntivirusSignatureAge -gt 1) { throw 'Stale Defender definitions' }
+          $start = Get-Date
+          Start-MpScan -ScanType CustomScan -ScanPath "$PWD/isolated/goNom.exe" -ErrorAction Stop
+          $hits = @(Get-MpThreatDetection -ErrorAction Stop | Where-Object { $_.InitialDetectionTime -ge $start -and ($_.Resources -join ' ') -match 'goNom.exe' })
+          if ($hits.Count -ne 0 -or !(Test-Path isolated/goNom.exe)) { throw 'Threat found or quarantined' }
+          Write-Host "Defender definitions: $($mp.AntivirusSignatureVersion); no matching threat recorded"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: INTERNAL-AUDIT-goNom-${{ matrix.label }}
