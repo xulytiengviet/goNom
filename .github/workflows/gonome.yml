@@ -1,0 +1,43 @@
+name: goNom Unicode preview
+on:
+  push:
+    branches: ['gonome/vni-telex-unicode']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y libfcitx5utils-dev cmake g++ python3-yaml
+      - name: Pinned UniKey source
+        run: |
+          git init upstream
+          git -C upstream remote add origin https://github.com/fcitx/fcitx5-unikey.git
+          git -C upstream fetch --depth=1 origin e1bd21c2a7990bcb6ace8fd459b2445c2ba53e10
+          git -C upstream checkout --detach FETCH_HEAD
+      - name: Build core
+        run: |
+          cmake -S gonome/core -B build -DUK_SOURCE="$PWD/upstream"
+          cmake --build build -j2
+          test "$(printf 'tieengs\n' | build/gonome-core telex)" = 'tiếng'
+          test "$(printf 'tieng61\n' | build/gonome-core vni)" = 'tiếng'
+      - name: Validate aliases and package
+        run: |
+          python3 gonome/build_aliases.py --core build/gonome-core --out generated/gonome-vni.tsv
+          python3 gonome/prepare.py --aliases generated/gonome-vni.tsv --out dist
+          python3 - <<'PY'
+          import yaml
+          from pathlib import Path
+          for p in Path('dist').glob('gonome-*.schema.yaml'):
+              d=yaml.safe_load(p.read_text())
+              assert d['menu']['page_size']==12
+              assert d['translator']['dictionary']=='hannom-telex'
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goNom-Unicode-preview
+          path: dist/
