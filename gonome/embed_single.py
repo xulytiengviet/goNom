@@ -2,9 +2,12 @@
 from pathlib import Path
 import argparse, hashlib, io, json, struct, zipfile, re
 from fontTools.ttLib import TTFont
-from fontTools import subset
-from fontTools.merge import Merger
-from fontTools.ttLib.scaleUpem import scale_upem
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.misc.roundTools import otRound
 def is_vs(c):return 0xfe00<=c<=0xfe0f or 0xe0100<=c<=0xe01ef
 def sha(b):return hashlib.sha256(b).hexdigest()
 def coverage(font):
@@ -47,47 +50,62 @@ def main():
             paths=[x for x in z.namelist() if x.rsplit('/',1)[-1]==name]
             if len(paths)!=1:raise SystemExit('Font archive inventory mismatch')
             sources.append((name,z.read(paths[0])))
-    assigned=set();parts=[];src_report=[];allcp=set();allvs=set();upem=None
-    # Select a source that actually defines each required IVS; reserve its base as well.
-    ivs_owner={}
+    # Audit source cmaps independently before touching outlines.
+    fonts=[];src_report=[];allcp=set();allvs=set();uvs_sources={}
     for name,blob in sources:
-        cp,vs=coverage(TTFont(io.BytesIO(blob)))
-        for c,v in sorted(variants&vs):
-            if c in cp:ivs_owner.setdefault(c,name)
-    for name,blob in sources:
-        font=TTFont(io.BytesIO(blob));cp,vs=coverage(font)
-        allcp|=cp;allvs|=vs
+        font=TTFont(io.BytesIO(blob))
+        cp,vs=coverage(font);allcp|=cp;allvs|=vs
+        cmap=font.getBestCmap()
+        uvs={(c,v):g for t in font['cmap'].tables if t.format==14 for v,items in t.uvsDict.items() for c,g in items}
+        fonts.append((name,font,cmap,uvs,font.getGlyphSet()))
         src_report.append({'name':name,'sha256':sha(blob),'base_covered':len(bases&cp),'exact_ivs_covered':[[f'U+{c:04X}',f'U+{v:04X}'] for c,v in sorted(variants&vs)]})
-        take={c for c in (needed-assigned)&cp if c not in ivs_owner or ivs_owner[c]==name};assigned|=take
-        # Keep preferred Nom Na Tong source glyphs, and only actual mapped UVS; never fabricate a variant.
-        if not take:continue
-        opt=subset.Options();opt.layout_features=[];opt.name_IDs=['*'];opt.name_languages=['*'];opt.notdef_outline=True
-        sub=subset.Subsetter(options=opt);sub.populate(unicodes=take|{v for _,v in variants});sub.subset(font)
-        for tag in ('GSUB','GPOS','GDEF','DSIG'):
-            if tag in font:del font[tag]
-        if upem is None:upem=font['head'].unitsPerEm
-        elif font['head'].unitsPerEm!=upem:scale_upem(font,upem)
-        part=out/name;font.save(part);parts.append(str(part))
-    # Source-level audit: if unavailable in all approved fonts, there can be no 100% build.
-    source_missing=sorted(needed-allcp);source_missingvs=sorted(variants-allvs)
-    if source_missing or source_missingvs:
-        report={'dictionary_rows':len(rows),'base_codepoints':len(bases),'missing_base':[f'U+{c:04X}' for c in source_missing],'ivs_sequences':len(variants),'missing_ivs':[[f'U+{c:04X}',f'U+{v:04X}'] for c,v in source_missingvs],'sources':src_report,'stage':'source-cmap','result':'FAIL'}
-        (out/'glyph-audit.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
-        print(json.dumps(report,ensure_ascii=False))
-        raise SystemExit('Approved font sources do not cover every base and exact IVS; no release')
-    merged=Merger().merge(parts)
-    for rec in merged['name'].names:
-        values={1:'goNom Han',2:'Regular',3:'goNom Han 1.1',4:'goNom Han',6:'goNomHan',16:'goNom Han',17:'Regular'}
-        if rec.nameID in values:rec.string=values[rec.nameID].encode(rec.getEncoding())
-    # Add explicit Windows Unicode name records.
-    for nid,val in {1:'goNom Han',2:'Regular',4:'goNom Han',6:'goNomHan',16:'goNom Han',17:'Regular'}.items():
-        merged['name'].setName(val,nid,3,1,0x409)
-    # Font software itself is OFL; keep the application and dictionary licenses separate.
-    merged['name'].setName('goNom Han font: SIL Open Font License 1.1; see embedded notices.',13,3,1,0x409)
-    merged['name'].setName('https://openfontlicense.org/open-font-license-official-text/',14,3,1,0x409)
-    fp=out/'goNomHan.ttf';merged.save(fp)
+        for c,v in sorted(variants&vs):
+            if c in cmap:uvs_sources.setdefault((c,v),len(fonts)-1)
+    source_missing=sorted(needed-allcp);source_missingvs=sorted(variants-set(uvs_sources))
+    report={'dictionary_rows':len(rows),'base_codepoints':len(bases),'missing_base':[f'U+{c:04X}' for c in sorted(bases-allcp)],'missing_ui_codepoints':[f'U+{c:04X}' for c in source_missing if c not in bases],'ivs_sequences':len(variants),'missing_ivs':[[f'U+{c:04X}',f'U+{v:04X}'] for c,v in source_missingvs],'sources':src_report,'stage':'source-cmap','result':'FAIL' if source_missing or source_missingvs else 'PASS'}
+    (out/'glyph-audit.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+    print(json.dumps(report,ensure_ascii=False),flush=True)
+    if source_missing or source_missingvs:raise SystemExit('Approved source coverage incomplete; no release')
+    # Rebuild horizontal TrueType outlines rather than merging incompatible OS/2,
+    # vhea and hint-program tables. Preserve exact selected cmap14 glyph provenance.
+    upem=2048;glyphs={};metrics={};cmap={};uvs=[];provenance=[]
+    def copy_glyph(index,source_name,target):
+        name,font,source_cmap,source_uvs,gs=fonts[index]
+        scale=upem/font['head'].unitsPerEm
+        rec=DecomposingRecordingPen(gs);gs[source_name].draw(rec)
+        pen=TTGlyphPen(None)
+        rec.replay(TransformPen(Cu2QuPen(pen,max_err=0.5,reverse_direction=False),(scale,0,0,scale,0,0)))
+        glyphs[target]=pen.glyph()
+        advance,lsb=font['hmtx'].metrics[source_name]
+        metrics[target]=(max(0,otRound(advance*scale)),otRound(lsb*scale))
+    copy_glyph(0,'.notdef','.notdef')
+    # Prefer a source with explicit IVS for that base (default variation stays valid).
+    preferred={c:i for (c,v),i in uvs_sources.items()}
+    for c in sorted(needed):
+        i=preferred.get(c,next(j for j,(_,_,cm,_,_) in enumerate(fonts) if c in cm))
+        source=fonts[i][2][c];target=f'u{c:06X}'
+        copy_glyph(i,source,target);cmap[c]=target
+        if c in bases and c not in (0x20,0x3000) and glyphs[target].numberOfContours==0:
+            raise SystemExit(f'Empty base outline U+{c:04X}')
+    for c,v in sorted(variants):
+        i=uvs_sources[c,v];name,font,cm,uv,gs=fonts[i]
+        source=uv[c,v]
+        if source is None and preferred.get(c)==i:
+            target=cmap[c]
+        else:
+            source=source or cm[c];target=f'u{c:06X}.vs{v:06X}';copy_glyph(i,source,target)
+            if glyphs[target].numberOfContours==0:raise SystemExit('Empty IVS outline')
+        uvs.append((c,v,target));provenance.append({'base':f'U+{c:04X}','selector':f'U+{v:04X}','source':name,'source_glyph':source or cm[c],'output_glyph':target})
+    fb=FontBuilder(upem,isTTF=True)
+    fb.setupGlyphOrder(list(glyphs));fb.setupCharacterMap(cmap,uvs=uvs)
+    fb.setupGlyf(glyphs);fb.setupHorizontalMetrics(metrics)
+    fb.setupHorizontalHeader(ascent=1900,descent=-500)
+    fb.setupNameTable({'familyName':'goNom Han','styleName':'Regular','uniqueFontIdentifier':'goNom Han 1.1','fullName':'goNom Han','psName':'goNomHan','version':'Version 1.1','copyright':'Derived from Minh Nguyen / Source Han Serif, Nom Na Tong and Jigmo. Embedded attribution lists notices.','licenseDescription':'SIL Open Font License 1.1','licenseInfoURL':'https://openfontlicense.org/open-font-license-official-text/'})
+    fb.setupOS2(sTypoAscender=1900,sTypoDescender=-500,usWinAscent=2100,usWinDescent=600,fsType=0)
+    fb.setupPost(keepGlyphNames=True);fb.setupMaxp()
+    fp=out/'goNomHan.ttf';fb.font.recalcTimestamp=False;fb.font['head'].created=3850000000;fb.font['head'].modified=3850000000;fb.save(fp)
     final_font=TTFont(fp);cp,vs=coverage(final_font);missing=sorted(needed-cp);missingvs=sorted(variants-vs)
-    report={'dictionary_rows':len(rows),'base_codepoints':len(bases),'missing_base':[f'U+{c:04X}' for c in missing],'ivs_sequences':len(variants),'missing_ivs':[[f'U+{c:04X}',f'U+{v:04X}'] for c,v in missingvs],'font_source':'https://kamichikoichi.github.io/jigmo/Jigmo-20250912.zip','font_source_sha256':sha(raw),'font_license':'SIL OFL-1.1 (merged font); upstream CC0-1.0 and MIT notices retained','sources':src_report,'font_sha256':sha(fp.read_bytes())}
+    report={'dictionary_rows':len(rows),'base_codepoints':len(bases),'missing_base':[f'U+{c:04X}' for c in missing],'ivs_sequences':len(variants),'missing_ivs':[[f'U+{c:04X}',f'U+{v:04X}'] for c,v in missingvs],'font_source':'https://kamichikoichi.github.io/jigmo/Jigmo-20250912.zip','font_source_sha256':sha(raw),'font_license':'SIL OFL-1.1 (merged font); upstream CC0-1.0 and MIT notices retained','sources':src_report,'ivs_provenance':provenance,'font_sha256':sha(fp.read_bytes()),'stage':'rebuilt-font','result':'FAIL' if missing or missingvs else 'PASS'}
     (out/'glyph-audit.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(report,ensure_ascii=False))
     if missing or missingvs:raise SystemExit('Glyph audit FAIL: no release')

@@ -115,7 +115,7 @@ static bool draw_candidate(HDC dc,const W& s,int x,int y){
  for(size_t i=0;i<s.size();++i){
   UINT32 c=s[i];if(c>=0xd800&&c<=0xdbff&&i+1<s.size()){UINT32 lo=s[++i];c=0x10000+((c-0xd800)<<10)+(lo-0xdc00);}
   UINT32 selector=0;
-  if(i+2<s.size()&&s[i+1]>=0xdb40&&s[i+1]<=0xdb40&&s[i+2]>=0xdd00&&s[i+2]<=0xddef){selector=0x10000+((s[i+1]-0xd800)<<10)+(s[i+2]-0xdc00);i+=2;}
+  if(i+2<s.size()&&s[i+1]==0xdb40&&s[i+2]>=0xdd00&&s[i+2]<=0xddef){selector=0x10000+((s[i+1]-0xd800)<<10)+(s[i+2]-0xdc00);i+=2;}
   UINT16 g=0;
   if(selector){for(const auto& item:variants)if(item.base==c&&item.selector==selector)g=static_cast<UINT16>(item.glyph);}
   else if(FAILED(renderFace->GetGlyphIndices(&c,1,&g)))return false;
@@ -211,7 +211,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int show){
    if(candidates.size()<24||SendMessageW(list,LB_GETCOUNT,0,0)!=12)return 1;
    SendMessageW(input,WM_KEYDOWN,VK_RIGHT,0);if(page!=1||SendMessageW(list,LB_GETCOUNT,0,0)!=12)return 1;
    SendMessageW(input,WM_KEYDOWN,VK_LEFT,0);if(page!=0)return 1;
-   HDC dc=CreateCompatibleDC(nullptr);auto old=SelectObject(dc,hana);bool rendered=draw_candidate(dc,L"𠸠󠄁",0,0);SelectObject(dc,old);DeleteDC(dc);if(!rendered)return 1;
+   HDC dc=CreateCompatibleDC(nullptr);HBITMAP bitmap=CreateBitmap(512,64,1,32,nullptr);if(!dc||!bitmap)return 1;auto oldBitmap=SelectObject(dc,bitmap);auto old=SelectObject(dc,hana);bool rendered=true;for(const auto& item:variants){W s;for(unsigned c:{item.base,item.selector}){if(c<=0xffff)s+=static_cast<wchar_t>(c);else{c-=0x10000;s+=static_cast<wchar_t>(0xd800+(c>>10));s+=static_cast<wchar_t>(0xdc00+(c&1023));}}rendered=draw_candidate(dc,s,0,0)&&rendered;}SelectObject(dc,old);SelectObject(dc,oldBitmap);DeleteObject(bitmap);DeleteDC(dc);if(!rendered)return 1;
    DestroyWindow(h);return 0;
   }
   ShowWindow(h,show);UpdateWindow(h);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return 0;
