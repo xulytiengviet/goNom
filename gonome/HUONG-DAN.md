@@ -1,10 +1,9 @@
-# goNom Unicode — bản tích hợp thử nghiệm
-Windows: cài NomIME từ https://github.com/PhuongVienCac/NomIME/releases/ và mở một lần.
-Giải nén gói CI, chạy Install-goNom.cmd, triển khai lại (Redeploy) rồi chọn goNom TELEX hoặc VNI (F4/Ctrl+`).
-Nếu đã có default.custom.yaml, thêm hai schema vào patch/schema_list, không xóa cấu hình cũ.
-Cần librime có Lua và các dependency của goNom (cangjie5, OpenCC hn.ini).
-Không phân phối lại từ điển riêng của NomIME. Tắt UniKey/EVKey hoặc chuyển ABC trước khi dùng.
-Chỉ Unicode. Khung gợi ý yêu cầu Hana Pro (người dùng tự cài font hợp pháp); font văn bản đích do ứng dụng đích quản lý.
-Gợi ý cấu hình 12 mục/trang; phím 1–9 chọn ứng viên. VNI ưu tiên phím dấu nếu có alias hợp lệ; Tab chuyển sang pha chọn số, 1–9 đi qua selector. Space tách âm; Enter dùng cơ chế Quốc ngữ sẵn có của goNom. Trái/phải hoặc +/- chuyển trang, lên/xuống và PageUp/PageDown do frontend xử lý. Không cam kết frontend hiển thị đủ 12 hay mở rộng khung nếu bản NomIME giới hạn.
-Bộ sinh alias dùng UniKey thực tế từ fcitx5-unikey, kiểm tra VNI và Telex đều ra đúng Unicode; runtime Lua đọc bảng, không chạy native UniKey theo từng phím. Đây chưa phải native TSF mới.
-UniKey 3.62 nguồn tham khảo lịch sử; không chép mã Windows cũ hay binary. Giữ ghi công Phạm Kim Long, fcitx, Mike Vo, Keepout2010, Phương Viên Các.
+# goNom Unicode — Native Win32 security preview
+Cài NomIME từ https://github.com/PhuongVienCac/NomIME/releases/ và khởi động ít nhất một lần.
+Gói goNom-Rime-config chỉ chứa cấu hình, dữ liệu và Lua; không có CMD, BAT, PS1, EXE hay DLL. Sao lưu dữ liệu Rime, sao chép các schema, dictionary và lua vào %APPDATA%\NomIME. Nếu có tập tin cùng tên khác nội dung, kiểm tra trước khi thay thế.
+Gói goNom-Win32-unsigned-preview tùy chọn chứa goNomSetup.exe và thư mục payload bên cạnh. Không chạy nếu Windows/Chrome cảnh báo. Chương trình C++ Win32 không yêu cầu administrator, không chạy PowerShell, không mở mạng, kiểm tra SHA-256 nhúng khi build, không ghi đè cấu hình khác nội dung. Chưa ký Authenticode.
+Thêm hai schema gonome-telex và gonome-vni vào patch/schema_list trong default.custom.yaml (giữ nguyên các cấu hình cũ). Nếu chưa có file, installer native tạo mới. Redeploy trong NomIME, F4 chọn kiểu gõ.
+Tắt UniKey/EVKey hoặc chuyển English/ABC. VNI ưu tiên số tạo dấu hợp lệ; Tab chuyển pha chọn số 1–9. Space tách âm; Enter xuất Quốc ngữ. Trái/phải hoặc +/- chuyển trang. Up/Down/PageUp/PageDown và kích thước khung do frontend xử lý.
+Cấu hình 12 ứng viên, Hana Pro (tự cài font hợp pháp). Font văn bản do ứng dụng đích quản lý. Unicode only. Cần Rime Lua, cangjie5, OpenCC hn.ini.
+UniKey fcitx5 C++ xác minh alias khi build; runtime vẫn là Rime/Lua. Không phải TSF native mới; không chứa từ điển riêng của NomIME.
+Giữ ghi công Phạm Kim Long, fcitx, Mike Vo, Keepout2010, Phương Viên Các.

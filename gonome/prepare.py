@@ -7,7 +7,9 @@ def main():
     if not a.aliases.is_file():raise SystemExit('Missing UniKey-validated alias table')
     out=a.out;out.mkdir(parents=True,exist_ok=True)
     shutil.copy2(ROOT/'hannom-telex.dict.yaml',out)
-    shutil.copytree(ROOT/'lua',out/'lua',dirs_exist_ok=True)
+    (out/'lua').mkdir(exist_ok=True)
+    for name in ('hannom_telex_enter.lua','hannom_telex_preedit_filter.lua','hannom_telex_preview.lua','hannom_telex_segmentor.lua','hannom-telex-syllables.tsv'):
+        shutil.copy2(ROOT/'lua'/name,out/'lua'/name)
     # Repair the upstream local-name typo only in the packaged copy.
     enter=out/'lua/hannom_telex_enter.lua'
     enter.write_text(enter.read_text(encoding='utf-8').replace('enter.punctuation_needs_space(input:sub(-1))','M.punctuation_needs_space(input:sub(-1))'),encoding='utf-8')
@@ -29,7 +31,7 @@ def main():
     - { when: has_menu, accept: plus, send: Page_Down }''',s,count=1)
         s+='\nmenu:\n  page_size: 12\n  alternative_select_keys: "123456789"\n\nstyle:\n  font_face: "Hana Pro"\n  comment_font_face: "Hana Pro"\n'
         (out/(sid+'.schema.yaml')).write_text(s,encoding='utf-8')
-    for name in ('Install-goNom.ps1','Install-goNom.cmd','HUONG-DAN.md'):
+    for name in ('HUONG-DAN.md','SECURITY.md'):
         shutil.copy2(ROOT/'gonome'/name,out/name)
     shutil.copy2(ROOT/'LICENSE',out/'LICENSE-goNom.txt')
 if __name__=='__main__':main()

@@ -1,4 +1,4 @@
-name: goNom Unicode preview
+name: goNom Unicode native preview
 on:
   push:
     branches: ['gonome/vni-telex-unicode']
@@ -10,7 +10,7 @@ jobs:
   package:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Dependencies
         run: sudo apt-get update && sudo apt-get install -y libfcitx5utils-dev cmake g++ python3-yaml
       - name: Pinned UniKey source
@@ -25,10 +25,11 @@ jobs:
           cmake --build build -j2
           test "$(printf 'tieengs\n' | build/gonome-core telex)" = 'tiếng'
           test "$(printf 'tieng61\n' | build/gonome-core vni)" = 'tiếng'
-      - name: Validate aliases and package
+      - name: Validate aliases and inventory
         run: |
           python3 gonome/build_aliases.py --core build/gonome-core --out generated/gonome-vni.tsv
           python3 gonome/prepare.py --aliases generated/gonome-vni.tsv --out dist
+          python3 gonome/audit_payload.py dist --header generated/payload.h
           python3 - <<'PY'
           import yaml
           from pathlib import Path
@@ -37,7 +38,40 @@ jobs:
               assert d['menu']['page_size']==12
               assert d['translator']['dictionary']=='hannom-telex'
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: goNom-Unicode-preview
+          name: goNom-Rime-config
           path: dist/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: goNom-build-input
+          path: |
+            dist/
+            generated/payload.h
+  win32:
+    needs: package
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: goNom-build-input
+          path: input
+      - name: Build native Win32 x64
+        run: |
+          cmake -S gonome/win32 -B build-win -A x64 "-DPAYLOAD_HEADER_DIR=${{ github.workspace }}/input/generated"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build-win --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path package | Out-Null
+          Copy-Item build-win/Release/goNomSetup.exe package/
+          Copy-Item input/dist package/payload -Recurse
+      - name: Native installer tests
+        run: |
+          $p = Start-Process -FilePath "$PWD/package/goNomSetup.exe" -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Native self-test failed: $($p.ExitCode)" }
+          Get-FileHash package/goNomSetup.exe -Algorithm SHA256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: goNom-Win32-unsigned-preview
+          path: package/
