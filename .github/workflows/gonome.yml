@@ -43,7 +43,8 @@ jobs:
           python3 -m venv .fontvenv
           .fontvenv/bin/pip install fonttools==4.60.1
           curl --fail --location --retry 2 --max-time 180 -o jigmo.zip https://kamichikoichi.github.io/jigmo/Jigmo-20250912.zip
-          .fontvenv/bin/python gonome/embed_single.py --dist dist --font-zip jigmo.zip --out embedded
+          curl --fail --location --retry 2 --max-time 180 -o NomNaTong.ttf https://github.com/nomfoundation/font/releases/download/v5.20/NomNaTong-Regular.ttf
+          .fontvenv/bin/python gonome/embed_single.py --dist dist --font-zip jigmo.zip --nom-font NomNaTong.ttf --out embedded
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

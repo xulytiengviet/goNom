@@ -160,7 +160,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
   auto id=LOWORD(w),event=HIWORD(w);
   if((id==2&&event==EN_CHANGE)||(id==1&&event==CBN_SELCHANGE))refresh();
   if((id==3&&event==LBN_DBLCLK)||id==5){auto i=SendMessageW(list,LB_GETCURSEL,0,0);if(i>=0)choose(static_cast<size_t>(i));}
-  if(id==6){W msg=L"Từ điển: "+std::to_wstring(rowCount)+L" bản ghi\nGlyph cơ sở: "+std::to_wstring(required.size())+L"\nFont nhúng: goNom Han (Jigmo, CC0)";MessageBoxW(h,msg.c_str(),L"goNom Audit",MB_OK);}
+  if(id==6){W msg=L"Từ điển: "+std::to_wstring(rowCount)+L" bản ghi\nGlyph cơ sở: "+std::to_wstring(required.size())+L"\nFont nhúng: goNom Han (Nom Na Tong + Jigmo)";MessageBoxW(h,msg.c_str(),L"goNom Audit",MB_OK);}
   if(id==7){auto license=widen(read_checked(105))+L"\r\n\r\n"+widen(read_checked(106));MessageBoxW(h,license.c_str(),L"goNom — Font attribution",MB_OK);}
   if(id==8){SendMessageW(output,EM_SETSEL,0,-1);SendMessageW(output,WM_COPY,0,0);}
   return 0;}
