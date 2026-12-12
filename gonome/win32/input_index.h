@@ -22,15 +22,17 @@ static bool ascii_letters(const W& s){return !s.empty()&&std::all_of(s.begin(),s
 struct InputIndex{
  std::unordered_map<W,W> vni,rawReading,canonicalReading,unicode;
  std::unordered_set<W> prefixes;
- std::unordered_map<W,std::vector<W>> broad;
+ std::unordered_map<W,std::vector<W>> broad,exactReadings;
+ std::unordered_map<W,std::unordered_set<W>> verifiedReadings,syllableRows;
  void add_alias(W raw,W key,W reading){
   raw=vi_lower(raw);key=normalized(key);reading=vi_lower(reading);
   vni[raw]=key;rawReading[raw]=reading;canonicalReading[key]=reading;
-  unicode[reading]=key;
+  unicode[reading]=key;verifiedReadings[key].insert(reading);
   for(size_t i=1;i<=raw.size();++i)prefixes.insert(raw.substr(0,i));
  }
  void add_syllable(W raw,W reading){
   raw=vi_lower(raw);reading=vi_lower(reading);W key=normalized(raw);
+  syllableRows[raw].insert(reading);
   if(!rawReading.count(raw))rawReading[raw]=reading;
   if(!canonicalReading.count(key)||(!raw.empty()&&raw.back()==L'z'))canonicalReading[key]=reading;
   if(!unicode.count(reading))unicode[reading]=key;
@@ -55,7 +57,19 @@ struct InputIndex{
   return !last.empty()&&prefixes.count(last+digit)!=0;
  }
  void build_broad(const std::unordered_map<W,std::vector<W>>& dict){
-  for(const auto& x:dict){auto i=canonicalReading.find(x.first);if(i!=canonicalReading.end()&&ascii_letters(vi_fold(i->second)))broad[vi_fold(i->second)].push_back(x.first);}
-  for(auto& x:broad){std::sort(x.second.begin(),x.second.end());x.second.erase(std::unique(x.second.begin(),x.second.end()),x.second.end());}
+  broad.clear();exactReadings.clear();
+  // The syllable TSV includes prefix rows: e.g. bang -> bàng/báng/bạng.
+  // Only unique raw rows or explicit z/tone aliases may be used for exact lookup.
+  // VNI aliases have already been verified against UniKey during packaging.
+  for(const auto& x:syllableRows)if(x.second.size()==1)verifiedReadings[normalized(x.first)].insert(*x.second.begin());
+  for(const auto& x:verifiedReadings){
+   if(!dict.count(x.first))continue;
+   for(const auto& reading:x.second){
+    exactReadings[reading].push_back(x.first);
+    W folded=vi_fold(reading);if(ascii_letters(folded))broad[folded].push_back(x.first);
+   }
+  }
+  auto unique=[](auto& index){for(auto& x:index){std::sort(x.second.begin(),x.second.end());x.second.erase(std::unique(x.second.begin(),x.second.end()),x.second.end());}};
+  unique(broad);unique(exactReadings);
  }
 };

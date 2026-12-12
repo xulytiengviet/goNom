@@ -44,6 +44,8 @@ jobs:
           build/input-index-test
           g++ -std=c++17 -O2 -Wall -Wextra gonome/tests/layout_test.cpp -o build/layout-test
           build/layout-test
+          g++ -std=c++17 -O2 -Wall -Wextra gonome/tests/candidate_engine_test.cpp -o build/candidate-engine-test
+          build/candidate-engine-test dist/hannom-telex.dict.yaml dist/lua/gonome-vni.tsv dist/lua/hannom-telex-syllables.tsv | tee candidate-audit.txt
           g++ -std=c++17 -O2 -Wall -Wextra gonome/tests/normalize_test.cpp -o build/normalize-test
           build/normalize-test dist/hannom-telex.dict.yaml dist/lua/gonome-vni.tsv | tee normalize-audit.txt
           test ${PIPESTATUS[0]} -eq 0
@@ -51,7 +53,9 @@ jobs:
         if: always()
         with:
           name: normalize-audit
-          path: normalize-audit.txt
+          path: |
+            normalize-audit.txt
+            candidate-audit.txt
       - name: Build audited font and embedded resources
         run: |
           python3 -m venv .fontvenv

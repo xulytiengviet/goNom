@@ -6,3 +6,6 @@ VNI tích hợp: gõ bang82 để được bằng, dùng Tab để ưu tiên ch�
 
 ## v1.3 UI development
 Font giao diện goNom UI (Noto Sans, OFL), nhúng offline. Font goNom Han giữ nguyên. Cửa sổ co giãn theo DPI; A−/A+ điều chỉnh chữ Hán Nôm, lưới và văn bản. Kiểm thử hình học và kiểm tra glyph tiếng Việt tự động; vẫn cần QA trực quan Windows sạch. Không thay link tải cho đến khi CI hoàn tất.
+
+## v1.4 — tất cả ứng viên một âm
+Tất cả mở rộng khung, không cắt danh sách một âm. Chọn Gợi ý rộng để thêm các âm khác dấu khi gõ ASCII không dấu; nếu nhập có dấu, tra mọi khóa đã xác minh cho đúng âm. Chữ trùng mã Unicode chỉ hiện một lần; IVS giữ riêng. Dùng |<, <, >, >|, cuộn chuột, trái/phải, +/- và PageUp/PageDown để xem hết các trang; Ctrl+Home/End tới đầu/cuối, F2 chọn chữ đang đánh dấu. Số 1–9 chọn trên trang, Tab ưu tiên chọn số khi dùng VNI. Ghép cụm nhiều âm vẫn giới hạn 240 tổ hợp sinh tự động, không phải giới hạn tra một âm. Từ điển và font offline, không gọi API của tiện ích Chrome.
