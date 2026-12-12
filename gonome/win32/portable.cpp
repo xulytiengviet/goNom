@@ -2,6 +2,9 @@
 // Standalone Unicode editor, no global keyboard hook or IME registration.
 #include <windows.h>
 #include <bcrypt.h>
+#include <dwrite.h>
+#include <unordered_set>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -10,11 +13,24 @@
 #include <unordered_map>
 #include <algorithm>
 #include <stdexcept>
-#include "payload.h"
+#include "embedded_payload.h"
 #include "restricted_test.h"
 namespace fs=std::filesystem;
 using W=std::wstring;
 static HWND input,output,list,mode,status;static HFONT hana;static WNDPROC oldInput;
+static HANDLE privateFont=nullptr;static size_t rowCount=0;static std::unordered_set<UINT32> required;
+static W lower(W s){for(auto& c:s)if(c>=L'A'&&c<=L'Z')c+=32;return s;}
+static W normalized(W s){
+ s=lower(s);
+ while(!s.empty()&&s.back()==L' ')s.pop_back();
+ for(size_t p=0;(p=s.find(L"uwow",p))!=W::npos;)s.replace(p,4,L"uow");
+ W out,part;auto add=[&](){if(!part.empty()&&part.back()==L'z')part.pop_back();out+=part;part.clear();};
+ for(auto c:s){if(c==L' '||c==L'\''){add();out+=L' ';}else part+=c;}add();return out;
+}
+static void collect(W s){
+ for(size_t i=0;i<s.size();++i){UINT32 c=s[i];if(c>=0xd800&&c<=0xdbff&&i+1<s.size()){UINT32 lo=s[++i];if(lo<0xdc00||lo>0xdfff)throw std::runtime_error("Invalid UTF16");c=0x10000+((c-0xd800)<<10)+(lo-0xdc00);}
+ if((c>=0xfe00&&c<=0xfe0f)||(c>=0xe0100&&c<=0xe01ef))continue;required.insert(c);}
+}
 static std::unordered_map<W,std::vector<W>> dict;
 static std::unordered_map<W,W> aliases,readings;
 static std::vector<W> candidates;static size_t page=0;static bool selectMode=false;
@@ -24,24 +40,40 @@ static W widen(const std::string& s){
  if(!n)throw std::runtime_error("Invalid UTF8");
  W w(n,L'\0');MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s.data(),static_cast<int>(s.size()),w.data(),n);return w;
 }
-static std::string read_checked(const fs::path& root,const wchar_t* name){
- const char* expected=nullptr;for(auto& x:payload)if(W(x.path)==name)expected=x.sha;
- if(!expected)throw std::runtime_error("Unlisted file");
- auto p=root/name;auto n=fs::file_size(p);
- if(n>8*1024*1024)throw std::runtime_error("Oversized file");
- std::ifstream f(p,std::ios::binary);std::string s(static_cast<size_t>(n),'\0');
- if(!f.read(s.data(),static_cast<std::streamsize>(s.size())))throw std::runtime_error("Read failed");
+static std::string read_checked(int id){
+ const char* expected=nullptr;for(auto& x:embedded)if(x.id==id)expected=x.sha;
+ if(!expected)throw std::runtime_error("Unlisted resource");
+ HRSRC res=FindResourceW(nullptr,MAKEINTRESOURCEW(id),MAKEINTRESOURCEW(10));
+ if(!res)throw std::runtime_error("Resource missing");
+ HGLOBAL h=LoadResource(nullptr,res);DWORD n=SizeofResource(nullptr,res);auto data=LockResource(h);
+ if(!data||!n||n>64*1024*1024)throw std::runtime_error("Invalid resource");
+ std::string s(static_cast<const char*>(data),n);
  BCRYPT_ALG_HANDLE alg=nullptr;
  if(BCryptOpenAlgorithmProvider(&alg,BCRYPT_SHA256_ALGORITHM,nullptr,0)<0)throw std::runtime_error("Hash unavailable");
  unsigned char out[32];auto rc=BCryptHash(alg,nullptr,0,reinterpret_cast<PUCHAR>(s.data()),static_cast<ULONG>(s.size()),out,32);BCryptCloseAlgorithmProvider(alg,0);
  if(rc<0)throw std::runtime_error("Hash failed");
  std::string hash;for(auto c:out){hash+="0123456789abcdef"[c>>4];hash+="0123456789abcdef"[c&15];}
- if(hash!=expected)throw std::runtime_error("Payload changed");
- return s;
+ if(hash!=expected)throw std::runtime_error("Resource hash mismatch");return s;
 }
-static void load(const fs::path& p){
- auto rows=[&](const wchar_t* name,auto fn){
-  std::istringstream stream(read_checked(p,name));std::string line;
+static void load_font(){
+ auto bytes=read_checked(104);DWORD n=0;privateFont=AddFontMemResourceEx(bytes.data(),static_cast<DWORD>(bytes.size()),nullptr,&n);
+ if(!privateFont||n!=1)throw std::runtime_error("Embedded font load failed");
+ hana=CreateFontW(-22,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"goNom Han");
+ if(!hana)throw std::runtime_error("Font selection failed");
+ HDC dc=CreateCompatibleDC(nullptr);if(!dc)throw std::runtime_error("DC failed");auto old=SelectObject(dc,hana);
+ wchar_t family[128]{};GetTextFaceW(dc,128,family);
+ bool ok=W(family)==L"goNom Han";
+ IDWriteFactory* factory=nullptr;IDWriteGdiInterop* interop=nullptr;IDWriteFontFace* face=nullptr;
+ if(ok)ok=SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED,__uuidof(IDWriteFactory),reinterpret_cast<IUnknown**>(&factory)));
+ if(ok)ok=SUCCEEDED(factory->GetGdiInterop(&interop));
+ if(ok)ok=SUCCEEDED(interop->CreateFontFaceFromHdc(dc,&face));
+ if(ok){std::vector<UINT32> cp(required.begin(),required.end());std::vector<UINT16> glyph(cp.size());ok=SUCCEEDED(face->GetGlyphIndices(cp.data(),static_cast<UINT32>(cp.size()),glyph.data()))&&std::all_of(glyph.begin(),glyph.end(),[](UINT16 g){return g!=0;});}
+ if(face)face->Release();if(interop)interop->Release();if(factory)factory->Release();
+ SelectObject(dc,old);DeleteDC(dc);if(!ok)throw std::runtime_error("Font family or glyph audit failed");
+}
+static void load(){
+ auto rows=[&](int id,auto fn){
+  std::istringstream stream(read_checked(id));std::string line;
   while(std::getline(stream,line)){
    if(!line.empty()&&line.back()=='\r')line.pop_back();
    if(line.empty()||line[0]=='#')continue;
@@ -50,14 +82,13 @@ static void load(const fs::path& p){
    fn(widen(line.substr(0,a)),widen(line.substr(a+1,b-a-1)),widen(line.substr(b+1)));
   }
  };
- rows(L"hannom-telex.dict.yaml",[](W a,W b,W){if(!a.empty()&&!b.empty()){auto& v=dict[b];if(std::find(v.begin(),v.end(),a)==v.end())v.push_back(a);}});
- rows(L"lua/gonome-vni.tsv",[](W a,W b,W c){aliases[a]=b;readings[b]=c;});
- rows(L"lua/hannom-telex-syllables.tsv",[](W a,W b,W){if(!readings.count(a))readings.emplace(a,b);});
+ rows(101,[](W a,W b,W){if(!a.empty()&&!b.empty()){++rowCount;collect(a);auto& v=dict[normalized(b)];if(std::find(v.begin(),v.end(),a)==v.end())v.push_back(a);}});
+ rows(102,[](W a,W b,W c){aliases[a]=normalized(b);readings[normalized(b)]=c;});
+ rows(103,[](W a,W b,W){auto k=normalized(a);if(!readings.count(k))readings.emplace(k,b);});
 }
 static W text(HWND h){int n=GetWindowTextLengthW(h);W s(static_cast<size_t>(n)+1,L'\0');GetWindowTextW(h,s.data(),n+1);s.resize(n);return s;}
-static W lower(W s){for(auto& c:s)if(c>=L'A'&&c<=L'Z')c+=32;return s;}
 static bool vni(){return SendMessageW(mode,CB_GETCURSEL,0,0)==0;}
-static W code(W s){s=lower(s);if(vni()){auto it=aliases.find(s);if(it!=aliases.end())return it->second;}return s;}
+static W code(W s){s=lower(s);if(vni()){auto it=aliases.find(s);if(it!=aliases.end())return it->second;}return normalized(s);}
 static W reading(W s){auto k=code(s);auto it=readings.find(k);if(it!=readings.end())return it->second;return s;}
 static void refresh(bool reset=true){
  if(reset){page=0;selectMode=false;candidates.clear();auto it=dict.find(code(text(input)));if(it!=dict.end())candidates=it->second;}
@@ -106,31 +137,33 @@ static LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
   status=control(h,L"STATIC",L"",0,16,86,650,24,0);
   output=control(h,L"EDIT",L"",WS_BORDER|ES_MULTILINE|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,16,436,650,130,4);
   control(h,L"BUTTON",L"Chọn dòng",BS_PUSHBUTTON,16,576,115,30,5);
-  control(h,L"BUTTON",L"Font Hana Pro",BS_PUSHBUTTON,144,576,145,30,6);
-  control(h,L"BUTTON",L"Font Hana KaiTi",BS_PUSHBUTTON,300,576,150,30,7);
+  control(h,L"BUTTON",L"Kiểm tra dữ liệu",BS_PUSHBUTTON,144,576,145,30,6);
+  control(h,L"BUTTON",L"Giấy phép font",BS_PUSHBUTTON,300,576,150,30,7);
   control(h,L"BUTTON",L"Sao chép hết",BS_PUSHBUTTON,465,576,190,30,8);
-  hana=CreateFontW(-22,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Hana Pro");
+  // Verified memory font loaded before window creation.
   SendMessageW(list,WM_SETFONT,reinterpret_cast<WPARAM>(hana),TRUE);SendMessageW(output,WM_SETFONT,reinterpret_cast<WPARAM>(hana),TRUE);
   oldInput=reinterpret_cast<WNDPROC>(SetWindowLongPtrW(input,GWLP_WNDPROC,reinterpret_cast<LONG_PTR>(input_proc)));SetFocus(input);refresh();return 0;}
  case WM_COMMAND:{
   auto id=LOWORD(w),event=HIWORD(w);
   if((id==2&&event==EN_CHANGE)||(id==1&&event==CBN_SELCHANGE))refresh();
   if((id==3&&event==LBN_DBLCLK)||id==5){auto i=SendMessageW(list,LB_GETCURSEL,0,0);if(i>=0)choose(static_cast<size_t>(i));}
-  if(id==6||id==7){static HFONT editor=nullptr;auto f=CreateFontW(-22,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,id==6?L"Hana Pro":L"Hana KaiTi");if(f){SendMessageW(output,WM_SETFONT,reinterpret_cast<WPARAM>(f),TRUE);if(editor)DeleteObject(editor);editor=f;}}
+  if(id==6){W msg=L"Từ điển: "+std::to_wstring(rowCount)+L" bản ghi\nGlyph cơ sở: "+std::to_wstring(required.size())+L"\nFont nhúng: goNom Han (Jigmo, CC0)";MessageBoxW(h,msg.c_str(),L"goNom Audit",MB_OK);}
+  if(id==7){auto license=widen(read_checked(105));MessageBoxW(h,license.c_str(),L"goNom — Font attribution",MB_OK);}
   if(id==8){SendMessageW(output,EM_SETSEL,0,-1);SendMessageW(output,WM_COPY,0,0);}
   return 0;}
- case WM_DESTROY:if(hana)DeleteObject(hana);PostQuitMessage(0);return 0;
+ case WM_DESTROY:PostQuitMessage(0);return 0;
  }
  return DefWindowProcW(h,m,w,l);
 }
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int show){
  bool test=W(cmd)==L"--self-test";
  try{
-  W path(32768,L'\0');DWORD n=GetModuleFileNameW(nullptr,path.data(),static_cast<DWORD>(path.size()));if(!n||n>=path.size())return 1;path.resize(n);auto p=fs::path(path).parent_path()/L"payload";
-  if(test){RestrictedTest restricted;load(p);return dict.count(L"cuar")&&aliases.count(L"tieng61")?0:1;}
-  load(p);
-  WNDCLASSW wc{};wc.lpfnWndProc=wnd;wc.hInstance=inst;wc.lpszClassName=L"goNomPortable";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);RegisterClassW(&wc);
+  struct FontCleanup{~FontCleanup(){if(hana)DeleteObject(hana);if(privateFont)RemoveFontMemResourceEx(privateFont);}} cleanup;
+  if(test){RestrictedTest restricted;load();load_font();
+   return rowCount==EXPECTED_ROWS&&required.size()==EXPECTED_BASES&&dict.count(L"noom")&&dict.count(L"nam")&&dict.count(L"tooi")&&dict.count(L"hans")&&aliases.count(L"tieng61")?0:1;}
+  load();load_font();
+  WNDCLASSW wc{};wc.lpfnWndProc=wnd;wc.hInstance=inst;wc.lpszClassName=L"goNomPortable";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(inst,MAKEINTRESOURCEW(1));wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);RegisterClassW(&wc);
   auto h=CreateWindowW(wc.lpszClassName,L"goNom Unicode Portable — Hán Nôm",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,CW_USEDEFAULT,CW_USEDEFAULT,704,660,nullptr,nullptr,inst,nullptr);
   if(!h)return 1;ShowWindow(h,show);UpdateWindow(h);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return 0;
- }catch(...){if(!test)MessageBoxW(nullptr,L"Không thể xác minh dữ liệu goNom.",L"goNom Portable",MB_OK|MB_ICONERROR);return 1;}
+ }catch(...){if(!test)MessageBoxW(nullptr,L"Không thể xác minh dữ liệu hoặc font nhúng goNom.",L"goNom Portable",MB_OK|MB_ICONERROR);return 1;}
 }

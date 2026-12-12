@@ -38,16 +38,36 @@ jobs:
               assert d['menu']['page_size']==12
               assert d['translator']['dictionary']=='hannom-telex'
           PY
+      - name: Build audited font and embedded resources
+        run: |
+          python3 -m venv .fontvenv
+          .fontvenv/bin/pip install fonttools==4.60.1
+          curl --fail --location --retry 2 --max-time 180 -o jigmo.zip https://kamichikoichi.github.io/jigmo/Jigmo-20250912.zip
+          .fontvenv/bin/python gonome/embed_single.py --dist dist --font-zip jigmo.zip --out embedded
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: glyph-audit-report
+          path: embedded/glyph-audit.json
+          if-no-files-found: warn
+      - name: Relocatable resource input
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          p=Path('embedded/embedded.rc')
+          text=p.read_text()
+          for f in Path('embedded').iterdir():
+              text=text.replace(f.resolve().as_posix(),f.name)
+          for f in [Path('dist/hannom-telex.dict.yaml'),Path('dist/lua/gonome-vni.tsv'),Path('dist/lua/hannom-telex-syllables.tsv'),Path('dist/LICENSE-goNom.txt')]:
+              shutil.copy2(f,Path('embedded')/f.name)
+              text=text.replace(f.resolve().as_posix(),f.name)
+          p.write_text(text)
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: goNom-Rime-config
-          path: dist/
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: goNom-build-input
-          path: |
-            dist/
-            generated/payload.h
+          name: goNom-embedded-build-input
+          path: embedded/
   windows:
     needs: package
     runs-on: windows-2022
@@ -65,30 +85,30 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: goNom-build-input
+          name: goNom-embedded-build-input
           path: input
-      - name: Build native Windows
+      - name: Build single native executable
         run: |
-          cmake -S gonome/win32 -B build-win -A ${{ matrix.arch }} "-DPAYLOAD_HEADER_DIR=${{ github.workspace }}/input/generated"
+          $root = "$PWD/input".Replace('\','/')
+          $rc = Get-Content input/embedded.rc -Raw
+          $rc = [regex]::Replace($rc, '"([^"/]+)"', {param($m) '"' + $root + '/' + $m.Groups[1].Value + '"'})
+          [IO.File]::WriteAllText("$PWD/input/embedded.rc",$rc)
+          cmake -S gonome/win32 -B build-win -A ${{ matrix.arch }} "-DPAYLOAD_HEADER_DIR=$root"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build-win --config Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory -Path package | Out-Null
-          Copy-Item build-win/Release/goNomSetup.exe package/
-          Copy-Item build-win/Release/goNomPortable.exe package/
-          Copy-Item input/dist package/payload -Recurse
-      - name: Native tests under restricted token
+      - name: Single-file restricted token test
         run: |
-          foreach ($name in @('goNomSetup.exe','goNomPortable.exe')) {
-            $path = "$PWD/package/$name"
-            $bytes = [IO.File]::ReadAllBytes($path)
-            $pe = [BitConverter]::ToInt32($bytes,60)
-            if ([BitConverter]::ToUInt16($bytes,$pe+4) -ne ${{ matrix.machine }}) { throw "Unexpected architecture: $name" }
-            $p = Start-Process -FilePath $path -ArgumentList '--self-test' -Wait -PassThru
-            if ($p.ExitCode -ne 0) { throw "Self-test failed: $name $($p.ExitCode)" }
-            Get-FileHash $path -Algorithm SHA256
-          }
+          New-Item -ItemType Directory isolated | Out-Null
+          Copy-Item build-win/Release/goNom.exe isolated/
+          $path = "$PWD/isolated/goNom.exe"
+          $bytes = [IO.File]::ReadAllBytes($path)
+          $pe = [BitConverter]::ToInt32($bytes,60)
+          if ([BitConverter]::ToUInt16($bytes,$pe+4) -ne ${{ matrix.machine }}) { throw "Wrong PE architecture" }
+          $p = Start-Process -FilePath $path -WorkingDirectory "$PWD/isolated" -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Glyph/dictionary restricted-token self-test failed: $($p.ExitCode)" }
+          Get-FileHash $path -Algorithm SHA256
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: goNom-${{ matrix.label }}-unsigned-preview
-          path: package/
+          name: INTERNAL-AUDIT-goNom-${{ matrix.label }}
+          path: isolated/goNom.exe
