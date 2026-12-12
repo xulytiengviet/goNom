@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="goNom Unicode v1.2 — Soạn thảo chữ Hán Nôm với VNI, Telex và Unicode trên Windows.">
-<title>goNom Unicode v1.2 — Chữ Hán Nôm</title>
+<meta name="description" content="goNom Unicode v1.3 — Soạn thảo chữ Hán Nôm với VNI, Telex và Unicode trên Windows.">
+<title>goNom Unicode v1.3 — Chữ Hán Nôm</title>
 <style>
 h1,h2{font-family:Georgia,"Times New Roman",serif}
 
@@ -13,19 +13,19 @@ h1,h2{font-family:Georgia,"Times New Roman",serif}
 </head>
 <body><main>
 <header>
-<h1><span class="mark" aria-hidden="true">喃</span>goNom Unicode v1.2</h1>
+<h1><span class="mark" aria-hidden="true">喃</span>goNom Unicode v1.3</h1>
 <p class="sub">Bộ soạn thảo Hán Nôm · Windows 32/64-bit · VNI / Telex / Unicode</p>
 <p>Long Ngo phát triển bản tích hợp C++ · Mã nguồn mở MIT</p>
 <nav class="nav" aria-label="Mục lục"><a href="#tai">Tải về</a> | <a href="#huongdan">Hướng dẫn</a> | <a href="#kiemthu">Kiểm thử</a> | <a href="https://github.com/xulytiengviet/goNom">Mã nguồn</a></nav>
 </header>
 <p class="note"><strong>v1.4 đang kiểm thử:</strong> Tất cả ứng viên một âm, không giới hạn số trang, có nút đầu/trước/sau/cuối và cuộn chuột. Tra cứu offline.</p>
-<p class="note"><strong>v1.3 đang kiểm thử:</strong> Noto Sans tiếng Việt nhúng offline, giao diện co giãn, DPI theo màn hình, cỡ chữ Hán Nôm điều chỉnh được. Liên kết hiện tại vẫn là v1.2 Preview.</p>
+<p class="note"><strong>v1.3 đã PASS CI kỹ thuật:</strong> Noto Sans tiếng Việt nhúng offline, giao diện co giãn, DPI theo màn hình, cỡ chữ Hán Nôm điều chỉnh được. Liên kết hiện tại là v1.3 Preview đã qua CI; v1.4 đang kiểm thử.</p>
 <section id="tai">
-<h2>Tải về — v1.2 Preview</h2>
+<h2>Tải về — v1.3 Preview</h2>
 <p>Chọn phiên bản theo kiến trúc Windows. Mỗi gói ZIP chỉ chứa một <code>goNom.exe</code>, nhúng sẵn từ điển và font, không cần cài đặt, không yêu cầu Administrator.</p>
 <table><thead><tr><th scope="col">Hệ điều hành</th><th scope="col">Tập tin</th></tr></thead><tbody>
-<tr><td>Windows 10/11 64-bit (x64)</td><td><a class="download" href="https://github.com/xulytiengviet/goNom/actions/runs/48930686388/artifacts/16597773629">Tải goNom Win64 Preview</a><br>ZIP khoảng 6 MB<details><summary>SHA-256 của EXE</summary><code class="hash">d96f3a7408eb5a1727a0ca02c56e8ef994157fbec251d369bd03268941b3ac91</code></details></td></tr>
-<tr><td>Windows 10 32-bit (x86)</td><td><a class="download" href="https://github.com/xulytiengviet/goNom/actions/runs/48930686388/artifacts/16598141493">Tải goNom Win32 Preview</a><br>ZIP khoảng 6 MB<details><summary>SHA-256 của EXE</summary><code class="hash">b2d9bf911701f309eab3ed4357db51ae0f6dddd42f143ef86e20855352785289</code></details></td></tr>
+<tr><td>Windows 10/11 64-bit (x64)</td><td><a class="download" href="https://github.com/xulytiengviet/goNom/actions/runs/48938225335/artifacts/16600368946">Tải goNom Win64 Preview</a><br>ZIP khoảng 6 MB<details><summary>SHA-256 của EXE</summary><code class="hash">d4bf06266b94537aadc3362fcc8ce347bda7ccf7484d04220a6b0e9d1cda5bc2</code></details></td></tr>
+<tr><td>Windows 10 32-bit (x86)</td><td><a class="download" href="https://github.com/xulytiengviet/goNom/actions/runs/48938225335/artifacts/16600908138">Tải goNom Win32 Preview</a><br>ZIP khoảng 6 MB<details><summary>SHA-256 của EXE</summary><code class="hash">6cc0175f49cffda2a72d49cecf14994d8cac0ae6a885595341cdbb5430e6c86c</code></details></td></tr>
 </tbody></table>
 <p class="small">Cần đăng nhập GitHub để tải artifact; lưu 3 ngày kể từ build. Nếu hết hạn, xem <a href="https://github.com/xulytiengviet/goNom/actions/workflows/gonome.yml?query=branch%3Amain">các lần build mới trên main</a> và xác minh kết quả quét của đúng bản. <a href="https://github.com/xulytiengviet/goNom/releases">Releases chính thức</a> chỉ dành cho bản đủ hồ sơ nghiệm thu.</p>
 <p class="note"><strong>Trạng thái:</strong> CI kỹ thuật PASS. Bản Preview chưa ký Authenticode, chỉ dùng để kiểm định có kiểm soát. Defender chưa quét được trên runner; Windows sạch chưa nghiệm thu. Không chạy nếu Chrome hoặc Windows cảnh báo; không tắt bảo vệ.</p>
@@ -44,8 +44,8 @@ h1,h2{font-family:Georgia,"Times New Roman",serif}
 </section>
 <section id="kiemthu">
 <h2>Thông số và kiểm thử</h2>
-<table><tbody><tr><th scope="row">Lõi</th><td>C++17 Win32 native; dữ liệu goNom/Rime, UniKey kiểm chứng mã gõ khi build</td></tr><tr><th scope="row">Từ điển</th><td>33.142 bản ghi · 18.014 mã Unicode cơ sở · 10 chuỗi IVS</td></tr><tr><th scope="row">Font</th><td>goNom Han: Minh Nguyen + Nom Na Tong + Jigmo; SIL OFL 1.1</td></tr><tr><th scope="row">CI kỹ thuật</th><td>7/7 job PASS, run <a href="https://github.com/xulytiengviet/goNom/actions/runs/48930686388">48930686388</a></td></tr><tr><th scope="row">ClamAV</th><td>1.5.5 · 0 phát hiện trên 2 EXE chưa ký (<a href="https://github.com/xulytiengviet/goNom/actions/runs/48930686388/job/150492697944">log quét</a>)</td></tr><tr><th scope="row">Phát hành chính thức</th><td>BLOCKED — thiếu Defender, Authenticode và kiểm thử Windows sạch</td></tr></tbody></table>
+<table><tbody><tr><th scope="row">Lõi</th><td>C++17 Win32 native; dữ liệu goNom/Rime, UniKey kiểm chứng mã gõ khi build</td></tr><tr><th scope="row">Từ điển</th><td>33.142 bản ghi · 18.014 mã Unicode cơ sở · 10 chuỗi IVS</td></tr><tr><th scope="row">Font</th><td>goNom Han: Minh Nguyen + Nom Na Tong + Jigmo; SIL OFL 1.1</td></tr><tr><th scope="row">CI kỹ thuật</th><td>7/7 job PASS, run <a href="https://github.com/xulytiengviet/goNom/actions/runs/48938225335">48938225335</a></td></tr><tr><th scope="row">ClamAV</th><td>1.5.5 · 0 phát hiện trên 2 EXE chưa ký (<a href="https://github.com/xulytiengviet/goNom/actions/runs/48938225335/job/150517114401">log quét</a>)</td></tr><tr><th scope="row">Phát hành chính thức</th><td>BLOCKED — thiếu Defender, Authenticode và kiểm thử Windows sạch</td></tr></tbody></table>
 <p><a href="https://github.com/xulytiengviet/goNom/blob/main/gonome/RELEASE-GATE.md">Tiêu chuẩn nghiệm thu</a> | <a href="https://github.com/xulytiengviet/goNom/blob/main/gonome/HUONG-DAN.md">Hướng dẫn chi tiết</a></p>
 </section>
-<footer>goNom Unicode · Long Ngo · Kế thừa goNom/Rime của Mike Vo và Keepout2010, UniKey của Phạm Kim Long. <a href="https://github.com/xulytiengviet/goNom/blob/main/LICENSE">MIT</a> · <a href="https://github.com/xulytiengviet/goNom/issues">Báo lỗi</a><br><span class="small">Cập nhật 12/12/2026 · Bản kiểm định v1.2</span></footer>
+<footer>goNom Unicode · Long Ngo · Kế thừa goNom/Rime của Mike Vo và Keepout2010, UniKey của Phạm Kim Long. <a href="https://github.com/xulytiengviet/goNom/blob/main/LICENSE">MIT</a> · <a href="https://github.com/xulytiengviet/goNom/issues">Báo lỗi</a><br><span class="small">Cập nhật 12/12/2026 · Bản kiểm định v1.3</span></footer>
 </main></body></html>

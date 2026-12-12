@@ -4,7 +4,7 @@ Bộ soạn thảo Hán Nôm Unicode độc lập cho Windows, phát triển tr�
 
 **Trạng thái: Technical CI PASS; nghiệm thu phát hành chính thức BLOCKED.** Đây là bản thử nghiệm chưa ký Authenticode, không phải bản đã được chứng nhận an toàn.
 
-[Trang tải goNom Unicode v1.2](https://xulytiengviet.github.io/goNom/) · [CI v1.2](https://github.com/xulytiengviet/goNom/actions/runs/48930686388)
+[Trang tải goNom Unicode v1.3](https://xulytiengviet.github.io/goNom/) · [CI v1.3](https://github.com/xulytiengviet/goNom/actions/runs/48938225335)
 
 ## v1.4 — tất cả ứng viên một âm
 
@@ -12,11 +12,11 @@ Mở rộng toàn bộ ứng viên trong từ điển offline, phân trang khôn
 
 ## v1.3 — giao diện Unicode
 
-Noto Sans từ Google Fonts, nhúng riêng trong EXE; chữ Nôm vẫn dùng goNom Han với 10 IVS. DPI PerMonitorV2, cửa sổ co giãn, lưới tự bố trí, A−/A+ đổi cỡ chữ Hán Nôm, giảm vẽ lại khi gõ. v1.3 đang kiểm thử; các link tải hiện là v1.2.
+Noto Sans từ Google Fonts, nhúng riêng trong EXE; chữ Nôm vẫn dùng goNom Han với 10 IVS. DPI PerMonitorV2, cửa sổ co giãn, lưới tự bố trí, A−/A+ đổi cỡ chữ Hán Nôm, giảm vẽ lại khi gõ. v1.3 đã PASS 7/7 job CI; các link tải hiện là v1.3 Preview.
 
 ## v1.2 — nâng cấp VNI và khung ứng viên
 
-Ba chế độ: VNI tích hợp, Telex tích hợp (UniKey/EVKey về ABC), Unicode từ UniKey/EVKey (bật VNI hoặc Telex bên ngoài). `bang82` / `bawngf` / `bằng` cùng tra khóa chính xác. Gợi ý rộng cho âm ASCII không dấu như `bang`; không thay thế tra cứu chính xác. Khung ngang 12 mục, mở rộng tối đa 60 mục/trang cho chữ đơn (ít hơn với cụm nhiều chữ để tránh cắt glyph), 1–9 chọn nhanh, Tab ưu tiên chọn số, chuột hoặc Chọn dòng cho mục còn lại. Space nối âm, ưu tiên cụm từ thực trong từ điển; ghép âm tối đa 240 kết hợp khi có dữ liệu, không coi là mục từ được xác nhận. Enter xuất Quốc ngữ. Chưa phải IME toàn hệ thống. Các link bên dưới là v1.2 Preview đã vượt CI kỹ thuật; nghiệm thu phát hành chính thức vẫn BLOCKED.
+Ba chế độ: VNI tích hợp, Telex tích hợp (UniKey/EVKey về ABC), Unicode từ UniKey/EVKey (bật VNI hoặc Telex bên ngoài). `bang82` / `bawngf` / `bằng` cùng tra khóa chính xác. Gợi ý rộng cho âm ASCII không dấu như `bang`; không thay thế tra cứu chính xác. Khung ngang 12 mục, mở rộng tối đa 60 mục/trang cho chữ đơn (ít hơn với cụm nhiều chữ để tránh cắt glyph), 1–9 chọn nhanh, Tab ưu tiên chọn số, chuột hoặc Chọn dòng cho mục còn lại. Space nối âm, ưu tiên cụm từ thực trong từ điển; ghép âm tối đa 240 kết hợp khi có dữ liệu, không coi là mục từ được xác nhận. Enter xuất Quốc ngữ. Chưa phải IME toàn hệ thống. Các link bên dưới là v1.3 Preview đã vượt CI kỹ thuật; nghiệm thu phát hành chính thức vẫn BLOCKED.
 
 ## Tải bản Preview để kiểm định
 
@@ -24,14 +24,14 @@ Chọn đúng kiến trúc hệ điều hành. Mỗi ZIP chứa một tập tin 
 
 | Windows | Tải artifact kiểm định | SHA-256 của goNom.exe (không phải ZIP) |
 |---|---|---|
-| 32-bit (x86) | [Win32 Preview](https://github.com/xulytiengviet/goNom/actions/runs/48930686388/artifacts/16598141493) | `b2d9bf911701f309eab3ed4357db51ae0f6dddd42f143ef86e20855352785289` |
-| 64-bit (x64) | [Win64 Preview](https://github.com/xulytiengviet/goNom/actions/runs/48930686388/artifacts/16597773629) | `d96f3a7408eb5a1727a0ca02c56e8ef994157fbec251d369bd03268941b3ac91` |
+| 32-bit (x86) | [Win32 Preview](https://github.com/xulytiengviet/goNom/actions/runs/48938225335/artifacts/16600908138) | `6cc0175f49cffda2a72d49cecf14994d8cac0ae6a885595341cdbb5430e6c86c` |
+| 64-bit (x64) | [Win64 Preview](https://github.com/xulytiengviet/goNom/actions/runs/48938225335/artifacts/16600368946) | `d4bf06266b94537aadc3362fcc8ce347bda7ccf7484d04220a6b0e9d1cda5bc2` |
 
 Artifact GitHub Actions cần đăng nhập GitHub và chỉ lưu 3 ngày. Nếu hết hạn, xem [các lần build mới trên main](https://github.com/xulytiengviet/goNom/actions/workflows/gonome.yml?query=branch%3Amain) và kiểm tra báo cáo của đúng lần chạy; không nhầm artifact kiểm định chưa ký với Release chính thức. [Trang Releases](https://github.com/xulytiengviet/goNom/releases) chỉ dành cho bản đủ hồ sơ nghiệm thu.
 
 ## Kết quả kiểm định đã xác nhận
 
-[CI run 48930686388](https://github.com/xulytiengviet/goNom/actions/runs/48930686388): 7/7 job thành công, gồm 33.142 bản ghi từ điển, 18.014 mã Unicode cơ sở, 10/10 chuỗi IVS trong font nhúng, kiểm thử VNI/Telex và 12 ứng viên, x86/x64, restricted token và ClamAV (0/2 phát hiện trên đúng hai EXE thử nghiệm). Defender trên hosted runner UNAVAILABLE, chưa quét; Windows sạch và Authenticode chưa hoàn thành. Không vô hiệu hóa bảo vệ hệ thống. Xem [báo cáo trạng thái](https://github.com/xulytiengviet/goNom/actions/runs/48930686388/artifacts/16597876997) và [tiêu chuẩn nghiệm thu](gonome/RELEASE-GATE.md).
+[CI run 48938225335](https://github.com/xulytiengviet/goNom/actions/runs/48938225335): 7/7 job thành công, gồm 33.142 bản ghi từ điển, 18.014 mã Unicode cơ sở, 10/10 chuỗi IVS trong font nhúng, kiểm thử VNI/Telex và 12 ứng viên, x86/x64, restricted token và ClamAV (0/2 phát hiện trên đúng hai EXE thử nghiệm). Defender trên hosted runner UNAVAILABLE, chưa quét; Windows sạch và Authenticode chưa hoàn thành. Không vô hiệu hóa bảo vệ hệ thống. Xem [báo cáo trạng thái](https://github.com/xulytiengviet/goNom/actions/runs/48938225335/artifacts/16601561127) và [tiêu chuẩn nghiệm thu](gonome/RELEASE-GATE.md).
 
 ## Sử dụng
 

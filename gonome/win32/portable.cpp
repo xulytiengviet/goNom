@@ -206,7 +206,9 @@ static void refresh(bool reset=true){
  SetWindowTextW(status,label.c_str());SendMessageW(list,WM_SETREDRAW,TRUE,0);InvalidateRect(list,nullptr,FALSE);
 }
 static void toggle_expanded(bool on){
+ auto old=page_span(candidates.size(),page_size(),page);size_t anchor=old.begin+cursor;
  expanded=on;SetWindowTextW(expandButton,on?L"Thu gọn":L"Tất cả");
+ layout_grid();if(!candidates.empty()){anchor=std::min(anchor,candidates.size()-1);page=anchor/page_size();cursor=anchor%page_size();}else{page=0;cursor=0;}
  refresh(false);
 }
 static void page_move(int delta){auto span=page_span(candidates.size(),page_size(),page);if(delta<0){if(page)--page;}else if(page+1<span.pages)++page;cursor=0;refresh(false);}
@@ -359,7 +361,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int show){
   }
   INITCOMMONCONTROLSEX ic{sizeof(ic),ICC_STANDARD_CLASSES};InitCommonControlsEx(&ic);
   WNDCLASSW wc{};wc.lpfnWndProc=wnd;wc.hInstance=inst;wc.lpszClassName=L"goNomPortable";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(inst,MAKEINTRESOURCEW(1));wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);RegisterClassW(&wc);
-  auto h=CreateWindowW(wc.lpszClassName,L"goNom Unicode v1.3 — Hán Nôm",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,860,660,nullptr,nullptr,inst,nullptr);
+  auto h=CreateWindowW(wc.lpszClassName,L"goNom Unicode v1.4 — Hán Nôm",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,860,660,nullptr,nullptr,inst,nullptr);
   if(!h)return 1;
   if(!test){MONITORINFO mi{sizeof(mi)};if(GetMonitorInfoW(MonitorFromWindow(h,MONITOR_DEFAULTTONEAREST),&mi)){auto a=mi.rcWork;int ww=std::min<int>(px(860),a.right-a.left),hh=std::min<int>(px(680),a.bottom-a.top);SetWindowPos(h,nullptr,a.left+(a.right-a.left-ww)/2,a.top+(a.bottom-a.top-hh)/2,ww,hh,SWP_NOZORDER|SWP_NOACTIVATE);}}
   if(test){
@@ -391,7 +393,8 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int show){
     visited=p.end;if(k+1<p.pages)page_move(1);
    }
    if(visited!=all.size())return 1;page_edge(true);auto tail=page_span(all.size(),page_size(),page);
-   if(tail.end!=all.size())return 1;page_edge(false);if(page!=0)return 1;toggle_expanded(false);
+   if(tail.end!=all.size())return 1;size_t anchor=tail.begin+cursor;toggle_expanded(false);if(page*page_size()+cursor!=anchor)return 1;toggle_expanded(true);if(page*page_size()+cursor!=anchor)return 1;
+   page_edge(false);if(page!=0)return 1;toggle_expanded(false);
    HDC dc=CreateCompatibleDC(nullptr);HBITMAP bitmap=CreateBitmap(512,64,1,32,nullptr);if(!dc||!bitmap)return 1;auto oldBitmap=SelectObject(dc,bitmap);auto old=SelectObject(dc,hana);bool rendered=true;for(const auto& item:variants){W s;for(unsigned c:{item.base,item.selector}){if(c<=0xffff)s+=static_cast<wchar_t>(c);else{c-=0x10000;s+=static_cast<wchar_t>(0xd800+(c>>10));s+=static_cast<wchar_t>(0xdc00+(c&1023));}}rendered=draw_candidate(dc,s,0,0)&&rendered;}SelectObject(dc,old);SelectObject(dc,oldBitmap);DeleteObject(bitmap);DeleteDC(dc);if(!rendered)return 1;
    for(UINT scale:{96u,120u,144u,192u}){
     dpi=scale;update_fonts();SetWindowPos(h,nullptr,0,0,px(800),px(620),SWP_NOZORDER|SWP_NOACTIVATE);refresh(false);
