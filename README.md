@@ -6,7 +6,7 @@ Bộ soạn thảo Hán Nôm Unicode độc lập cho Windows, phát triển tr�
 
 ## v1.2 — nâng cấp VNI và khung ứng viên
 
-Ba chế độ: VNI tích hợp, Telex tích hợp (UniKey/EVKey về ABC), Unicode từ UniKey/EVKey (bật VNI hoặc Telex bên ngoài). `bang82` / `bawngf` / `bằng` cùng tra khóa chính xác. Gợi ý rộng cho âm ASCII không dấu như `bang`; không thay thế tra cứu chính xác. Khung ngang 12 mục, mở rộng tối đa 60 mục/trang, 1–9 chọn nhanh, Tab ưu tiên chọn số, chuột hoặc Chọn dòng cho mục còn lại. Space nối âm, ưu tiên cụm từ thực trong từ điển; ghép âm tối đa 240 kết hợp khi có dữ liệu, không coi là mục từ được xác nhận. Enter xuất Quốc ngữ. Chưa phải IME toàn hệ thống. Các link bên dưới là v1.1, không phải build v1.2; v1.2 phải vượt CI trước khi thay link.
+Ba chế độ: VNI tích hợp, Telex tích hợp (UniKey/EVKey về ABC), Unicode từ UniKey/EVKey (bật VNI hoặc Telex bên ngoài). `bang82` / `bawngf` / `bằng` cùng tra khóa chính xác. Gợi ý rộng cho âm ASCII không dấu như `bang`; không thay thế tra cứu chính xác. Khung ngang 12 mục, mở rộng tối đa 60 mục/trang cho chữ đơn (ít hơn với cụm nhiều chữ để tránh cắt glyph), 1–9 chọn nhanh, Tab ưu tiên chọn số, chuột hoặc Chọn dòng cho mục còn lại. Space nối âm, ưu tiên cụm từ thực trong từ điển; ghép âm tối đa 240 kết hợp khi có dữ liệu, không coi là mục từ được xác nhận. Enter xuất Quốc ngữ. Chưa phải IME toàn hệ thống. Các link bên dưới là v1.1, không phải build v1.2; v1.2 phải vượt CI trước khi thay link.
 
 ## Tải bản Preview để kiểm định
 

@@ -32,7 +32,8 @@ static std::unordered_map<W,std::unordered_set<W>> spellings;
 static std::vector<std::pair<W,W>> originalRows;
 static InputIndex indexer;
 static std::vector<W> candidates,candidateReadings;static size_t page=0,cursor=0;static bool selectMode=false,expanded=false;static WNDPROC oldList;
-static size_t page_size(){return expanded?60:12;}
+static size_t gridCols=12;
+static size_t page_size(){return expanded?gridCols*5:12;}
 static W widen(const std::string& s){
  if(s.empty())return {};
  int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s.data(),static_cast<int>(s.size()),nullptr,0);
@@ -127,14 +128,26 @@ static void search_input(W raw){
   for(auto& ch:combos)if(seen.insert(ch).second){candidates.push_back(ch);candidateReadings.push_back(join_words(rs));}
  }
 }
+static size_t glyph_count(const W& s){
+ size_t n=0;for(size_t i=0;i<s.size();++i){unsigned c=s[i];if(c>=0xd800&&c<=0xdbff&&i+1<s.size()){unsigned lo=s[++i];c=0x10000+((c-0xd800)<<10)+(lo-0xdc00);}if((c>=0xfe00&&c<=0xfe0f)||(c>=0xe0100&&c<=0xe01ef))continue;++n;}return n;
+}
+static void layout_grid(){
+ size_t longest=1;for(const auto& ch:candidates)longest=std::max(longest,glyph_count(ch));
+ gridCols=longest<=1?12:longest<=2?6:longest<=4?4:3;
+ int rows=expanded?5:static_cast<int>((12+gridCols-1)/gridCols);
+ int height=rows*44+5;
+ MoveWindow(list,16,116,650,height,TRUE);
+ int y=116+height+10;MoveWindow(output,16,y,650,565-y,TRUE);
+}
 static void refresh(bool reset=true){
  if(reset){page=0;cursor=0;selectMode=false;search_input(text(input));}
+ layout_grid();
  auto ps=page_size();size_t start=page*ps;
  if(start>=candidates.size()&&page){page=0;start=0;}
  SendMessageW(list,LB_RESETCONTENT,0,0);
  size_t count=start<candidates.size()?std::min(ps,candidates.size()-start):0;
- for(size_t i=0;i<(count+11)/12;++i)SendMessageW(list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(L""));
- if(count){cursor=std::min(cursor,count-1);SendMessageW(list,LB_SETCURSEL,cursor/12,0);}else cursor=0;
+ for(size_t i=0;i<(count+gridCols-1)/gridCols;++i)SendMessageW(list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(L""));
+ if(count){cursor=std::min(cursor,count-1);SendMessageW(list,LB_SETCURSEL,cursor/gridCols,0);}else cursor=0;
  W label=L"Âm: "+reading(text(input))+L" | "+std::to_wstring(candidates.size())+L" ứng viên | "+std::to_wstring(page+1)+L"/"+std::to_wstring(std::max<size_t>(1,(candidates.size()+ps-1)/ps))+(selectMode?L" | Chọn số":L"");
  if(words(text(input)).size()>1)label+=L" | Từ điển + ghép âm";
  if(!text(input).empty()&&candidates.empty())label+=L" | Không có mục từ";
@@ -142,8 +155,7 @@ static void refresh(bool reset=true){
 }
 static void toggle_expanded(bool on){
  expanded=on;page=0;cursor=0;SetWindowTextW(expandButton,on?L"Thu gọn":L"Mở rộng");
- MoveWindow(list,16,116,650,on?232:49,TRUE);
- MoveWindow(output,16,on?358:175,650,on?207:390,TRUE);refresh(false);
+ refresh(false);
 }
 static void page_move(int delta){if(delta<0){if(page)--page;}else if((page+1)*page_size()<candidates.size())++page;cursor=0;refresh(false);}
 // Draw exact glyph indices for Hán-Nôm candidates, including supplementary IVS.
@@ -167,7 +179,7 @@ static LRESULT CALLBACK grid_proc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_LBUTTONDOWN){
   POINT p{static_cast<short>(LOWORD(l)),static_cast<short>(HIWORD(l))};RECT rc{};GetClientRect(h,&rc);
   auto hit=SendMessageW(h,LB_ITEMFROMPOINT,0,l);if(!HIWORD(hit)&&rc.right>0&&p.x>=0&&p.x<rc.right){
-   size_t col=std::min<size_t>(11,static_cast<size_t>(p.x)*12/rc.right);choose(static_cast<size_t>(LOWORD(hit))*12+col);return 0;}
+   size_t col=std::min<size_t>(gridCols-1,static_cast<size_t>(p.x)*gridCols/rc.right);choose(static_cast<size_t>(LOWORD(hit))*gridCols+col);return 0;}
  }
  return CallWindowProcW(oldList,h,m,w,l);
 }
@@ -181,7 +193,7 @@ static LRESULT CALLBACK input_proc(HWND h,UINT m,WPARAM w,LPARAM l){
   if(w==VK_UP||w==VK_DOWN){
    if(!expanded){toggle_expanded(true);return 0;}
    size_t start=page*page_size(),count=start<candidates.size()?std::min(page_size(),candidates.size()-start):0;
-   if(count){if(w==VK_UP)cursor=cursor>=12?cursor-12:0;else cursor=std::min(count-1,cursor+12);refresh(false);}return 0;
+   if(count){if(w==VK_UP)cursor=cursor>=gridCols?cursor-gridCols:0;else cursor=std::min(count-1,cursor+gridCols);refresh(false);}return 0;
   }
   if(w==VK_ESCAPE){SetWindowTextW(h,L"");return 0;}
  }
@@ -205,9 +217,9 @@ static LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
  case WM_DRAWITEM:{
   auto* di=reinterpret_cast<DRAWITEMSTRUCT*>(l);if(di->CtlID==3&&di->itemID!=UINT(-1)){
    RECT rc=di->rcItem;FillRect(di->hDC,&rc,GetSysColorBrush(COLOR_WINDOW));SetBkMode(di->hDC,TRANSPARENT);
-   for(size_t col=0;col<12;++col){
-    size_t pos=di->itemID*12+col,idx=page*page_size()+pos;if(idx>=candidates.size())break;
-    RECT cell=rc;cell.left=rc.left+(rc.right-rc.left)*static_cast<int>(col)/12;cell.right=rc.left+(rc.right-rc.left)*static_cast<int>(col+1)/12;
+   for(size_t col=0;col<gridCols;++col){
+    size_t pos=di->itemID*gridCols+col,idx=page*page_size()+pos;if(idx>=candidates.size())break;
+    RECT cell=rc;cell.left=rc.left+(rc.right-rc.left)*static_cast<int>(col)/static_cast<int>(gridCols);cell.right=rc.left+(rc.right-rc.left)*static_cast<int>(col+1)/static_cast<int>(gridCols);
     bool active=pos==cursor;FillRect(di->hDC,&cell,GetSysColorBrush(active?COLOR_HIGHLIGHT:COLOR_WINDOW));
     SetTextColor(di->hDC,GetSysColor(active?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT));
     int saved=SaveDC(di->hDC);IntersectClipRect(di->hDC,cell.left,cell.top,cell.right,cell.bottom);
@@ -228,7 +240,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
   output=control(h,L"EDIT",L"",WS_BORDER|ES_MULTILINE|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,16,175,650,390,4);
   expandButton=control(h,L"BUTTON",L"Mở rộng",BS_PUSHBUTTON,16,610,110,28,9);
   broadButton=control(h,L"BUTTON",L"Gợi ý rộng",BS_AUTOCHECKBOX,138,610,130,28,10);SendMessageW(broadButton,BM_SETCHECK,BST_CHECKED,0);
-  readingButton=control(h,L"BUTTON",L"Hiện âm Hán Việt",BS_AUTOCHECKBOX,280,610,180,28,11);SendMessageW(readingButton,BM_SETCHECK,BST_CHECKED,0);
+  readingButton=control(h,L"BUTTON",L"Hiện âm tra cứu",BS_AUTOCHECKBOX,280,610,180,28,11);SendMessageW(readingButton,BM_SETCHECK,BST_CHECKED,0);
   control(h,L"BUTTON",L"Chọn dòng",BS_PUSHBUTTON,16,576,115,30,5);
   control(h,L"BUTTON",L"Kiểm tra dữ liệu",BS_PUSHBUTTON,144,576,145,30,6);
   control(h,L"BUTTON",L"Giấy phép font",BS_PUSHBUTTON,300,576,150,30,7);
@@ -283,8 +295,8 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int show){
    SendMessageW(mode,CB_SETCURSEL,0,0);SetWindowTextW(input,L"nom6");refresh();
    if(candidates.empty())return 1;
    SendMessageW(mode,CB_SETCURSEL,1,0);SetWindowTextW(input,L"phi");refresh();
-   if(candidates.size()<24||SendMessageW(list,LB_GETCOUNT,0,0)!=1)return 1;
-   SendMessageW(input,WM_KEYDOWN,VK_RIGHT,0);if(page!=1||SendMessageW(list,LB_GETCOUNT,0,0)!=1)return 1;
+   if(candidates.size()<24||SendMessageW(list,LB_GETCOUNT,0,0)!=static_cast<LRESULT>((12+gridCols-1)/gridCols))return 1;
+   SendMessageW(input,WM_KEYDOWN,VK_RIGHT,0);if(page!=1||SendMessageW(list,LB_GETCOUNT,0,0)!=static_cast<LRESULT>((12+gridCols-1)/gridCols))return 1;
    SendMessageW(input,WM_KEYDOWN,VK_LEFT,0);if(page!=0)return 1;
    toggle_expanded(true);if(SendMessageW(list,LB_GETCOUNT,0,0)<2)return 1;toggle_expanded(false);
    SendMessageW(broadButton,BM_SETCHECK,BST_UNCHECKED,0);
@@ -292,7 +304,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int show){
    if(text(input)!=L"bang82"||reading(text(input))!=L"bằng"||candidates.empty())return 1;
    auto exact=candidates;SendMessageW(mode,CB_SETCURSEL,1,0);SetWindowTextW(input,L"bawngf");refresh();if(candidates!=exact)return 1;
    SendMessageW(mode,CB_SETCURSEL,2,0);SetWindowTextW(input,L"bằng");refresh();if(candidates!=exact)return 1;
-   SetWindowTextW(input,L"bằng hữu");refresh();if(candidates.empty())return 1;
+   SetWindowTextW(input,L"bằng hữu");refresh();if(candidates.empty()||gridCols>6)return 1;
    SendMessageW(broadButton,BM_SETCHECK,BST_CHECKED,0);SetWindowTextW(input,L"bang");refresh();if(candidates.size()<=12)return 1;
    HDC dc=CreateCompatibleDC(nullptr);HBITMAP bitmap=CreateBitmap(512,64,1,32,nullptr);if(!dc||!bitmap)return 1;auto oldBitmap=SelectObject(dc,bitmap);auto old=SelectObject(dc,hana);bool rendered=true;for(const auto& item:variants){W s;for(unsigned c:{item.base,item.selector}){if(c<=0xffff)s+=static_cast<wchar_t>(c);else{c-=0x10000;s+=static_cast<wchar_t>(0xd800+(c>>10));s+=static_cast<wchar_t>(0xdc00+(c&1023));}}rendered=draw_candidate(dc,s,0,0)&&rendered;}SelectObject(dc,old);SelectObject(dc,oldBitmap);DeleteObject(bitmap);DeleteDC(dc);if(!rendered)return 1;
    DestroyWindow(h);return 0;
