@@ -124,7 +124,7 @@ static bool draw_candidate(HDC dc,const W& s,int x,int y){
  }
  return ExtTextOutW(dc,x,y,ETO_GLYPH_INDEX,nullptr,reinterpret_cast<LPCWSTR>(glyphs.data()),static_cast<UINT>(glyphs.size()),nullptr)!=0;
 }
-static void append(W s){SendMessageW(output,EM_SETSEL,-1,-1);SendMessageW(output,EM_REPLACESEL,TRUE,reinterpret_cast<LPARAM>(s.c_str()));SetWindowTextW(input,L"");SetFocus(input);}
+static void append(W s){SendMessageW(output,EM_SETSEL,static_cast<WPARAM>(-1),static_cast<LPARAM>(-1));SendMessageW(output,EM_REPLACESEL,TRUE,reinterpret_cast<LPARAM>(s.c_str()));SetWindowTextW(input,L"");SetFocus(input);}
 static void choose(size_t i){size_t at=page*12+i;if(at<candidates.size())append(candidates[at]);}
 static LRESULT CALLBACK input_proc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_GETDLGCODE)return CallWindowProcW(oldInput,h,m,w,l)|DLGC_WANTALLKEYS;
