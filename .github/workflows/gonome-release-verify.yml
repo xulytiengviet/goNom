@@ -1,0 +1,57 @@
+name: goNom strict signed release verification
+on:
+  workflow_dispatch:
+    inputs:
+      evidence_run_id:
+        description: 'Trusted workflow run containing reviewed signed-release-evidence artifact'
+        required: true
+        type: string
+      source_commit:
+        description: 'Exact 40-character source commit for the signed candidates'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    # Configure required reviewers on this environment before using it.
+    environment: goNom-release-review
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Validate requested evidence identifiers
+        env:
+          EVIDENCE_RUN: ${{ inputs.evidence_run_id }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          PUBLISHER: ${{ vars.GONOM_PUBLISHER_THUMBPRINT }}
+        shell: pwsh
+        run: |
+          if ($env:EVIDENCE_RUN -notmatch '^[1-9][0-9]*$') { throw 'Invalid evidence run ID' }
+          if ($env:SOURCE_COMMIT -notmatch '^[0-9a-f]{40}$') { throw 'Invalid source commit' }
+          if ($env:PUBLISHER -notmatch '^[0-9A-Fa-f]{40}$') { throw 'Trusted publisher thumbprint not configured by repository owner' }
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: signed-release-evidence
+          run-id: ${{ inputs.evidence_run_id }}
+          github-token: ${{ github.token }}
+          path: evidence
+      - name: Strict verification of signed binaries and human evidence
+        shell: pwsh
+        env:
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          PUBLISHER: ${{ vars.GONOM_PUBLISHER_THUMBPRINT }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $e=Get-Content evidence/evidence.json -Raw | ConvertFrom-Json
+          if ($e.commit -cne $env:SOURCE_COMMIT) { throw 'Evidence source commit mismatch' }
+          & ./gonome/audit/verify_release.ps1 -Evidence evidence/evidence.json -Win32 evidence/win32/goNom.exe -Win64 evidence/win64/goNom.exe -ExpectedPublisherThumbprint $env:PUBLISHER
+          $tool=Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/bin" -Recurse -Filter signtool.exe | Where-Object { $_.Directory.Name -eq 'x64' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$tool) { throw 'Windows SDK SignTool unavailable' }
+          foreach ($file in @('evidence/win32/goNom.exe','evidence/win64/goNom.exe')) {
+            & $tool.FullName verify /pa /all /v $file
+            if ($LASTEXITCODE -ne 0) { throw "SignTool verification failed: $file" }
+          }
+          Add-Content $env:GITHUB_STEP_SUMMARY 'Verification PASS for submitted evidence and signed bytes. No automatic publishing. Independent reviewer must verify raw reports and owner must approve release.'
