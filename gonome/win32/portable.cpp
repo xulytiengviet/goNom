@@ -156,7 +156,11 @@ static void search_input(W raw){
 static size_t glyph_count(const W& s){
  size_t n=0;for(size_t i=0;i<s.size();++i){unsigned c=s[i];if(c>=0xd800&&c<=0xdbff&&i+1<s.size()){unsigned lo=s[++i];c=0x10000+((c-0xd800)<<10)+(lo-0xdc00);}if((c>=0xfe00&&c<=0xfe0f)||(c>=0xe0100&&c<=0xe01ef))continue;++n;}return n;
 }
-static void move_control(HWND h,int x,int y,int w,int hh){if(h)MoveWindow(h,px(x),px(y),px(w),px(hh),FALSE);}
+static void move_control(HWND h,int x,int y,int w,int hh){
+ if(!h)return;RECT rc{};GetWindowRect(h,&rc);MapWindowPoints(nullptr,rootWindow,reinterpret_cast<POINT*>(&rc),2);
+ int xx=px(x),yy=px(y),ww=px(std::max(1,w)),height=px(std::max(1,hh));
+ if(rc.left!=xx||rc.top!=yy||rc.right-rc.left!=ww||rc.bottom-rc.top!=height)MoveWindow(h,xx,yy,ww,height,TRUE);
+}
 static void layout_grid(){
  if(!ready)return;
  RECT rc{};GetClientRect(rootWindow,&rc);
@@ -172,7 +176,7 @@ static void layout_grid(){
  p.gridH=p.rows*p.rowH+2;p.editorY=p.gridY+p.gridH+8;p.editorH=std::max(1,p.footerY-p.editorY-8);
  gridCols=static_cast<size_t>(p.cols);gridRows=p.rows;rowHeight=p.rowH;
  int left=p.pad,width=p.width,combo=std::min(260,width/2);
- move_control(mode,left,10,combo,180);move_control(hint,left+combo+10,13,width-combo-10,26);
+ move_control(mode,left,10,combo,180);move_control(hint,left+combo+10,8,width-combo-10,34);
  move_control(input,left,43,width,33);move_control(status,left,82,width,25);
  move_control(list,left,p.gridY,width,p.gridH);
  SendMessageW(list,LB_SETITEMHEIGHT,0,px(rowHeight));
@@ -226,7 +230,7 @@ static bool draw_candidate(HDC dc,const W& s,int x,int y){
  return ExtTextOutW(dc,x,y,ETO_GLYPH_INDEX,nullptr,reinterpret_cast<LPCWSTR>(glyphs.data()),static_cast<UINT>(glyphs.size()),nullptr)!=0;
 }
 static void append(W s){SendMessageW(output,EM_SETSEL,static_cast<WPARAM>(-1),static_cast<LPARAM>(-1));SendMessageW(output,EM_REPLACESEL,TRUE,reinterpret_cast<LPARAM>(s.c_str()));SetWindowTextW(input,L"");SetFocus(input);}
-static void choose(size_t i){size_t at=page*page_size()+i;if(at<candidates.size())append(candidates[at]);}
+static void choose(size_t i){size_t at=page*page_size()+i;if(i<page_size()&&at<candidates.size())append(candidates[at]);}
 static LRESULT CALLBACK grid_proc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_LBUTTONDOWN){
   POINT p{static_cast<short>(LOWORD(l)),static_cast<short>(HIWORD(l))};RECT rc{};GetClientRect(h,&rc);
@@ -270,7 +274,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
   auto* di=reinterpret_cast<DRAWITEMSTRUCT*>(l);if(di->CtlID==3&&di->itemID!=UINT(-1)){
    RECT rc=di->rcItem;FillRect(di->hDC,&rc,GetSysColorBrush(COLOR_WINDOW));SetBkMode(di->hDC,TRANSPARENT);
    for(size_t col=0;col<gridCols;++col){
-    size_t pos=di->itemID*gridCols+col,idx=page*page_size()+pos;if(idx>=candidates.size())break;
+    size_t pos=di->itemID*gridCols+col,idx=page*page_size()+pos;if(pos>=page_size()||idx>=candidates.size())break;
     RECT cell=rc;cell.left=rc.left+(rc.right-rc.left)*static_cast<int>(col)/static_cast<int>(gridCols);cell.right=rc.left+(rc.right-rc.left)*static_cast<int>(col+1)/static_cast<int>(gridCols);
     bool active=pos==cursor;FillRect(di->hDC,&cell,GetSysColorBrush(active?COLOR_HIGHLIGHT:COLOR_WINDOW));
     SetTextColor(di->hDC,GetSysColor(active?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT));
@@ -290,7 +294,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
  case WM_DPICHANGED:{dpi=HIWORD(w);auto* rc=reinterpret_cast<RECT*>(l);SetWindowPos(h,nullptr,rc->left,rc->top,rc->right-rc->left,rc->bottom-rc->top,SWP_NOZORDER|SWP_NOACTIVATE);if(ready){update_fonts();refresh(false);}return 0;}
  case WM_CREATE:{
   rootWindow=h;dpi=GetDpiForWindow(h);if(!dpi)dpi=96;
-  mode=control(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,16,12,225,160,1);SendMessageW(mode,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"VNI tích hợp"));SendMessageW(mode,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Telex tích hợp"));SendMessageW(mode,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Unicode từ UniKey/EVKey"));SendMessageW(mode,CB_SETCURSEL,0,0);
+  mode=control(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,16,12,225,160,1);SendMessageW(mode,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"VNI tích hợp"));SendMessageW(mode,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Telex tích hợp"));SendMessageW(mode,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Unicode (UniKey/EVKey)"));SendMessageW(mode,CB_SETCURSEL,0,0);
   hint=control(h,L"STATIC",L"VNI tích hợp: UniKey/EVKey chuyển ABC.",0,250,16,416,24,0);
   input=control(h,L"EDIT",L"",WS_BORDER|ES_AUTOHSCROLL|WS_TABSTOP,16,48,650,30,2);SendMessageW(input,EM_SETLIMITTEXT,64,0);
   list=control(h,L"LISTBOX",L"",WS_BORDER|LBS_NOINTEGRALHEIGHT|LBS_NOTIFY|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS,16,116,650,49,3);
@@ -303,10 +307,10 @@ static LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
   control(h,L"BUTTON",L"Kiểm tra dữ liệu",BS_PUSHBUTTON,144,576,145,30,6);
   control(h,L"BUTTON",L"Giấy phép font",BS_PUSHBUTTON,300,576,150,30,7);
   control(h,L"BUTTON",L"Sao chép hết",BS_PUSHBUTTON,465,576,190,30,8);
-  control(h,L"BUTTON",L"A−",BS_PUSHBUTTON,0,0,1,1,12);
+  control(h,L"BUTTON",L"A-",BS_PUSHBUTTON,0,0,1,1,12);
   control(h,L"BUTTON",L"A+",BS_PUSHBUTTON,0,0,1,1,13);
   control(h,L"STATIC",L"Unicode",SS_CENTER,0,0,1,1,14);
-  SendMessageW(input,EM_SETCUEBANNER,TRUE,reinterpret_cast<LPARAM>(L"Nhập âm Hán Nôm hoặc Quốc ngữ…"));
+  SendMessageW(input,EM_SETCUEBANNER,TRUE,reinterpret_cast<LPARAM>(L"Nhập âm Hán Nôm hoặc Quốc ngữ..."));
   SendMessageW(input,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(px(8),px(8)));
   SendMessageW(output,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(px(8),px(8)));
   // Verified memory fonts loaded before window creation.
@@ -347,9 +351,9 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int show){
   }
   INITCOMMONCONTROLSEX ic{sizeof(ic),ICC_STANDARD_CLASSES};InitCommonControlsEx(&ic);
   WNDCLASSW wc{};wc.lpfnWndProc=wnd;wc.hInstance=inst;wc.lpszClassName=L"goNomPortable";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(inst,MAKEINTRESOURCEW(1));wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);RegisterClassW(&wc);
-  auto h=CreateWindowW(wc.lpszClassName,L"goNom Unicode Portable — Hán Nôm",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,860,660,nullptr,nullptr,inst,nullptr);
+  auto h=CreateWindowW(wc.lpszClassName,L"goNom Unicode v1.3 — Hán Nôm",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,860,660,nullptr,nullptr,inst,nullptr);
   if(!h)return 1;
-  if(!test){MONITORINFO mi{sizeof(mi)};if(GetMonitorInfoW(MonitorFromWindow(h,MONITOR_DEFAULTTONEAREST),&mi)){auto a=mi.rcWork;int ww=std::min(px(860),a.right-a.left),hh=std::min(px(680),a.bottom-a.top);SetWindowPos(h,nullptr,a.left+(a.right-a.left-ww)/2,a.top+(a.bottom-a.top-hh)/2,ww,hh,SWP_NOZORDER|SWP_NOACTIVATE);}}
+  if(!test){MONITORINFO mi{sizeof(mi)};if(GetMonitorInfoW(MonitorFromWindow(h,MONITOR_DEFAULTTONEAREST),&mi)){auto a=mi.rcWork;int ww=std::min<int>(px(860),a.right-a.left),hh=std::min<int>(px(680),a.bottom-a.top);SetWindowPos(h,nullptr,a.left+(a.right-a.left-ww)/2,a.top+(a.bottom-a.top-hh)/2,ww,hh,SWP_NOZORDER|SWP_NOACTIVATE);}}
   if(test){
    // Hidden real Win32 control smoke test, not a substitute for visual QA.
    SendMessageW(mode,CB_SETCURSEL,1,0);

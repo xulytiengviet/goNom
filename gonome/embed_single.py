@@ -122,7 +122,7 @@ def main():
     if hashlib.sha1(b'blob '+str(len(ui_raw)).encode()+b'\x00'+ui_raw).hexdigest()!='75575046c015ff623a848096a15779867ba71453':
         raise SystemExit('Noto Sans pinned Git blob mismatch')
     ui=instantiateVariableFont(TTFont(io.BytesIO(ui_raw)),{'wdth':100,'wght':400},inplace=True)
-    ui_required=set(range(32,127))|set(range(0x1ea0,0x1efa))|{ord(c) for c in 'ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯư←→↑↓—–…·'}|{0x300,0x301,0x303,0x309,0x323,0x302,0x306,0x31b}
+    ui_required=set(range(32,127))|set(range(0x1ea0,0x1efa))|{ord(c) for c in 'ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯư—–…·'}|{0x300,0x301,0x303,0x309,0x323,0x302,0x306,0x31b}
     opt=subset.Options();opt.layout_features=['*'];opt.name_IDs=['*'];opt.name_languages=['*']
     sub=subset.Subsetter(options=opt);sub.populate(unicodes=ui_required|set(range(0xa0,0x250)));sub.subset(ui)
     for rec in ui['name'].names:
