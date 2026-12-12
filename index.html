@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="goNom Unicode v1.2 — Soạn thảo chữ Hán Nôm với VNI, Telex và Unicode trên Windows.">
+<title>goNom Unicode v1.2 — Chữ Hán Nôm</title>
+<style>
+:root{color-scheme:light;--paper:#faf9f3;--ink:#222;--line:#aaa;--link:#003399}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 Georgia,"Times New Roman",serif}main{max-width:850px;margin:32px auto;padding:0 22px}header{border-bottom:3px double #777;padding-bottom:12px}h1{font-size:2rem;line-height:1.2;margin:0 0 6px}h2{font-size:1.3rem;margin:26px 0 8px;border-bottom:1px solid var(--line)}p{margin:8px 0 14px}a{color:var(--link);text-decoration:underline}a:visited{color:#551a8b}a:focus-visible{outline:2px solid #003399;outline-offset:3px}.mark{display:inline-block;color:#842423;border:1px solid #842423;padding:1px 7px;margin-right:8px;font:normal 1.4rem serif;vertical-align:middle}.sub{font-size:.95rem;color:#444}.nav{font-size:.95rem;margin:10px 0 0}table{border-collapse:collapse;width:100%;margin:10px 0 14px}th,td{border:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}th{background:#eeece5}code,kbd{font: .92em Consolas,"Courier New",monospace;overflow-wrap:anywhere}kbd{border:1px solid #aaa;padding:0 3px;background:#fff}ul{padding-left:24px}.note{border-left:3px solid #777;padding:3px 12px;font-size:.95rem}.download{font-weight:bold;font-size:1.05rem}.hash{display:block;font-size:.8em;word-break:break-all}.sample{border:1px solid #999;background:#fff;padding:12px}.sample p{margin:0 0 8px}.han{font-family:"goNom Han","Hana Pro","Noto Serif CJK TC","Microsoft JhengHei",serif;font-size:1.6rem;letter-spacing:.18em;line-height:1.6}.small{font-size:.9rem}footer{margin-top:32px;border-top:3px double #777;padding:10px 0 24px;font-size:.9rem}@media(max-width:520px){main{margin:18px auto;padding:0 13px}h1{font-size:1.6rem}th,td{padding:6px;font-size:.91rem}.han{font-size:1.35rem}}
+</style>
+</head>
+<body><main>
+<header>
+<h1><span class="mark" aria-hidden="true">喃</span>goNom Unicode v1.2</h1>
+<p class="sub">Bộ soạn thảo Hán Nôm · Windows 32/64-bit · VNI / Telex / Unicode</p>
+<p>Long Ngo phát triển bản tích hợp C++ · Mã nguồn mở MIT</p>
+<nav class="nav" aria-label="Mục lục"><a href="#tai">Tải về</a> | <a href="#huongdan">Hướng dẫn</a> | <a href="#kiemthu">Kiểm thử</a> | <a href="https://github.com/xulytiengviet/goNom">Mã nguồn</a></nav>
+</header>
+<section id="tai">
+<h2>Tải về — v1.2 Preview</h2>
+<p>Chọn phiên bản theo kiến trúc Windows. Mỗi gói ZIP chỉ chứa một <code>goNom.exe</code>, nhúng sẵn từ điển và font, không cần cài đặt, không yêu cầu Administrator.</p>
+<table><thead><tr><th scope="col">Hệ điều hành</th><th scope="col">Tập tin</th></tr></thead><tbody>
+<tr><td>Windows 10/11 64-bit (x64)</td><td><a class="download" href="https://github.com/xulytiengviet/goNom/actions/runs/48930686388/artifacts/16597773629">Tải goNom Win64 Preview</a><br>ZIP khoảng 6 MB<details><summary>SHA-256 của EXE</summary><code class="hash">d96f3a7408eb5a1727a0ca02c56e8ef994157fbec251d369bd03268941b3ac91</code></details></td></tr>
+<tr><td>Windows 10 32-bit (x86)</td><td><a class="download" href="https://github.com/xulytiengviet/goNom/actions/runs/48930686388/artifacts/16598141493">Tải goNom Win32 Preview</a><br>ZIP khoảng 6 MB<details><summary>SHA-256 của EXE</summary><code class="hash">b2d9bf911701f309eab3ed4357db51ae0f6dddd42f143ef86e20855352785289</code></details></td></tr>
+</tbody></table>
+<p class="small">Cần đăng nhập GitHub để tải artifact; lưu 3 ngày kể từ build. Nếu hết hạn, xem <a href="https://github.com/xulytiengviet/goNom/actions/workflows/gonome.yml?query=branch%3Amain">các lần build mới trên main</a> và xác minh kết quả quét của đúng bản. <a href="https://github.com/xulytiengviet/goNom/releases">Releases chính thức</a> chỉ dành cho bản đủ hồ sơ nghiệm thu.</p>
+<p class="note"><strong>Trạng thái:</strong> CI kỹ thuật PASS. Bản Preview chưa ký Authenticode, chỉ dùng để kiểm định có kiểm soát. Defender chưa quét được trên runner; Windows sạch chưa nghiệm thu. Không chạy nếu Chrome hoặc Windows cảnh báo; không tắt bảo vệ.</p>
+</section>
+<section id="huongdan">
+<h2>Hướng dẫn sử dụng</h2>
+<p>Giải nén gói phù hợp vào thư mục người dùng. Ứng dụng hoạt động độc lập, không cần Internet hay NomIME. Đây là trình soạn thảo Hán Nôm, chưa phải bộ gõ toàn hệ thống TSF như UniKey.</p>
+<table><thead><tr><th scope="col">Kiểu gõ</th><th scope="col">Ví dụ</th><th scope="col">UniKey / EVKey</th></tr></thead><tbody>
+<tr><td>VNI tích hợp</td><td><code>bang82 huu74</code></td><td>Chuyển ABC</td></tr>
+<tr><td>Telex tích hợp</td><td><code>bawngf huwux</code></td><td>Chuyển ABC</td></tr>
+<tr><td>Unicode từ UniKey/EVKey</td><td>bằng hữu</td><td>Bật VNI hoặc Telex</td></tr>
+</tbody></table>
+<div class="sample"><p class="small">Minh họa tra cứu — bằng hữu</p><p class="han" lang="zh-Hant">朋 友　漢 喃</p><p class="small">Khung gợi ý mặc định 12 ứng viên, mở rộng tối đa 60 chữ đơn. Font minh họa trên web phụ thuộc thiết bị; EXE có font goNom Han nhúng sẵn.</p></div>
+<ul><li><kbd>1</kbd>–<kbd>9</kbd> chọn ứng viên; <kbd>Tab</kbd> ưu tiên chọn số khi dùng VNI.</li><li><kbd>Space</kbd> nối âm; <kbd>Enter</kbd> xuất Quốc ngữ; <kbd>Esc</kbd> hủy.</li><li><kbd>←</kbd> / <kbd>→</kbd> hoặc <kbd>+</kbd> / <kbd>−</kbd> chuyển trang.</li><li><kbd>↑</kbd> / <kbd>↓</kbd>, PageUp/PageDown mở rộng hoặc điều hướng; chuột chọn trực tiếp.</li></ul>
+<p>Chọn Gợi ý rộng để tìm theo âm không dấu; tắt để tra cứu chính xác. Với cụm từ, ưu tiên mục từ có sẵn rồi mới ghép các âm (không phải mục từ đã xác nhận).</p>
+</section>
+<section id="kiemthu">
+<h2>Thông số và kiểm thử</h2>
+<table><tbody><tr><th scope="row">Lõi</th><td>C++17 Win32 native; dữ liệu goNom/Rime, UniKey kiểm chứng mã gõ khi build</td></tr><tr><th scope="row">Từ điển</th><td>33.142 bản ghi · 18.014 mã Unicode cơ sở · 10 chuỗi IVS</td></tr><tr><th scope="row">Font</th><td>goNom Han: Minh Nguyen + Nom Na Tong + Jigmo; SIL OFL 1.1</td></tr><tr><th scope="row">CI kỹ thuật</th><td>7/7 job PASS, run <a href="https://github.com/xulytiengviet/goNom/actions/runs/48930686388">48930686388</a></td></tr><tr><th scope="row">ClamAV</th><td>1.5.5 · 0 phát hiện trên 2 EXE chưa ký (<a href="https://github.com/xulytiengviet/goNom/actions/runs/48930686388/job/150492697944">log quét</a>)</td></tr><tr><th scope="row">Phát hành chính thức</th><td>BLOCKED — thiếu Defender, Authenticode và kiểm thử Windows sạch</td></tr></tbody></table>
+<p><a href="https://github.com/xulytiengviet/goNom/blob/main/gonome/RELEASE-GATE.md">Tiêu chuẩn nghiệm thu</a> | <a href="https://github.com/xulytiengviet/goNom/blob/main/gonome/HUONG-DAN.md">Hướng dẫn chi tiết</a></p>
+</section>
+<footer>goNom Unicode · Long Ngo · Kế thừa goNom/Rime của Mike Vo và Keepout2010, UniKey của Phạm Kim Long. <a href="https://github.com/xulytiengviet/goNom/blob/main/LICENSE">MIT</a> · <a href="https://github.com/xulytiengviet/goNom/issues">Báo lỗi</a><br><span class="small">Cập nhật 12/12/2026 · Bản kiểm định v1.2</span></footer>
+</main></body></html>
