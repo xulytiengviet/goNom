@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <memory>
 #include "payload.h"
+#include "restricted_test.h"
 namespace fs=std::filesystem;
 using Bytes=std::vector<unsigned char>;
 struct Handle {
@@ -122,7 +123,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR cmd,int){
  bool test=std::wstring(cmd)==L"--self-test";
  try{
   auto src=exe_dir()/L"payload";
-  if(test)return self_test(src);
+  if(test){RestrictedTest restricted;return self_test(src);}
   auto dst=target();
   std::wstring prompt=L"Cài cấu hình goNom VNI/Telex vào:\n"+dst.wstring()+L"\n\nKhông ghi đè tệp khác nội dung. Không yêu cầu quyền quản trị. Tiếp tục?";
   if(MessageBoxW(nullptr,prompt.c_str(),L"goNom Unicode",MB_YESNO|MB_ICONQUESTION)!=IDYES)return 0;

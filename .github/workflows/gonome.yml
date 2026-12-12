@@ -48,30 +48,47 @@ jobs:
           path: |
             dist/
             generated/payload.h
-  win32:
+  windows:
     needs: package
     runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: Win32
+            label: win32-x86
+            machine: 332
+          - arch: x64
+            label: win64-x64
+            machine: 34404
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: goNom-build-input
           path: input
-      - name: Build native Win32 x64
+      - name: Build native Windows
         run: |
-          cmake -S gonome/win32 -B build-win -A x64 "-DPAYLOAD_HEADER_DIR=${{ github.workspace }}/input/generated"
+          cmake -S gonome/win32 -B build-win -A ${{ matrix.arch }} "-DPAYLOAD_HEADER_DIR=${{ github.workspace }}/input/generated"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build-win --config Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Path package | Out-Null
           Copy-Item build-win/Release/goNomSetup.exe package/
+          Copy-Item build-win/Release/goNomPortable.exe package/
           Copy-Item input/dist package/payload -Recurse
-      - name: Native installer tests
+      - name: Native tests under restricted token
         run: |
-          $p = Start-Process -FilePath "$PWD/package/goNomSetup.exe" -ArgumentList '--self-test' -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "Native self-test failed: $($p.ExitCode)" }
-          Get-FileHash package/goNomSetup.exe -Algorithm SHA256
+          foreach ($name in @('goNomSetup.exe','goNomPortable.exe')) {
+            $path = "$PWD/package/$name"
+            $bytes = [IO.File]::ReadAllBytes($path)
+            $pe = [BitConverter]::ToInt32($bytes,60)
+            if ([BitConverter]::ToUInt16($bytes,$pe+4) -ne ${{ matrix.machine }}) { throw "Unexpected architecture: $name" }
+            $p = Start-Process -FilePath $path -ArgumentList '--self-test' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Self-test failed: $name $($p.ExitCode)" }
+            Get-FileHash $path -Algorithm SHA256
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: goNom-Win32-unsigned-preview
+          name: goNom-${{ matrix.label }}-unsigned-preview
           path: package/
