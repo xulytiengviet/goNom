@@ -3,7 +3,7 @@ One executable per architecture (goNom.exe), embedded dictionary, VNI aliases, s
 Do not publish GitHub Releases or call this accepted until ALL gates pass:
 1. Exact trusted font source digest verified; full SHA256 recorded. Official source's 40-hex value is ambiguous; fail closed if SHA1 does not match and require independent review of source hash.
 2. Dictionary original rows retained; base codepoint and IVS coverage 100% by cmap (no dropping missing entries).
-3. x86/x64 PE build, embedded resource hash verification, isolated single-exe self-tests using restricted token and DirectWrite glyph indices. Explicit regression for nam/noom/tooi, VNI tieng61.
+3. x86/x64 PE build, embedded resource hash verification, isolated single-exe self-tests using restricted token and DirectWrite glyph indices. All dictionary rows reachable in normalized index, explicit regressions for nam/noom/tooi/hans/han1/nom6 and VNI tieng61, hidden native control smoke tests. No synthetic tests substitute for real visual/IME interaction. Source font and exact IVS glyph coverage are separately checked.
 4. Human Windows 10 x86/Windows 10/11 x64 clean standard-user UI tests including 12 candidates, VNI/Telex, supplementary glyphs, IVS shaping, copy/paste roundtrip, no admin, no writes outside profile, no network. Restricted-token tests do not substitute.
 5. Security review, current antivirus scan on final binaries, Authenticode signature and verification, test Chrome/SmartScreen without disabling protections. No signature or scan means no accepted release.
 6. User acceptance: one downloadable executable per architecture; no external font/data/installer; no unsupported global IME claim.

@@ -108,6 +108,7 @@ jobs:
           $p = Start-Process -FilePath $path -WorkingDirectory "$PWD/isolated" -ArgumentList '--self-test' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Glyph/dictionary restricted-token self-test failed: $($p.ExitCode)" }
           Get-FileHash $path -Algorithm SHA256
+          if ((Get-ChildItem isolated -File).Count -ne 1 -or (Get-ChildItem isolated -Directory).Count -ne 0) { throw 'Single-file contract broken' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: INTERNAL-AUDIT-goNom-${{ matrix.label }}

@@ -5,6 +5,7 @@
 #include <dwrite.h>
 #include <unordered_set>
 #include <cstdint>
+#include <memory>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -32,7 +33,9 @@ static void collect(W s){
  if((c>=0xfe00&&c<=0xfe0f)||(c>=0xe0100&&c<=0xe01ef))continue;required.insert(c);}
 }
 static std::unordered_map<W,std::vector<W>> dict;
-static std::unordered_map<W,W> aliases,readings;
+static std::unordered_map<W,W> aliases,readings,telexAlias;
+static std::unordered_map<W,std::unordered_set<W>> spellings;
+static std::vector<std::pair<W,W>> originalRows;
 static std::vector<W> candidates;static size_t page=0;static bool selectMode=false;
 static W widen(const std::string& s){
  if(s.empty())return {};
@@ -82,13 +85,23 @@ static void load(){
    fn(widen(line.substr(0,a)),widen(line.substr(a+1,b-a-1)),widen(line.substr(b+1)));
   }
  };
- rows(101,[](W a,W b,W){if(!a.empty()&&!b.empty()){++rowCount;collect(a);auto& v=dict[normalized(b)];if(std::find(v.begin(),v.end(),a)==v.end())v.push_back(a);}});
+ rows(101,[](W a,W b,W){if(!a.empty()&&!b.empty()){++rowCount;collect(a);originalRows.emplace_back(normalized(b),a);auto& v=dict[normalized(b)];if(std::find(v.begin(),v.end(),a)==v.end())v.push_back(a);}});
  rows(102,[](W a,W b,W c){aliases[a]=normalized(b);readings[normalized(b)]=c;});
- rows(103,[](W a,W b,W){auto k=normalized(a);if(!readings.count(k))readings.emplace(k,b);});
+ rows(103,[](W a,W b,W){auto k=normalized(a);spellings[k].insert(b);if(!readings.count(k))readings.emplace(k,b);});
+ // Reuse only unambiguous syllable spellings, never collapse distinct tone readings.
+ std::unordered_map<W,std::vector<W>> byReading;
+ for(const auto& x:dict){auto it=readings.find(x.first);if(it!=readings.end())byReading[it->second].push_back(x.first);}
+ for(const auto& x:spellings){if(x.second.size()!=1||dict.count(x.first))continue;auto it=byReading.find(*x.second.begin());if(it!=byReading.end()&&it->second.size()==1)telexAlias[x.first]=it->second[0];}
+ (void)read_checked(105);(void)read_checked(106);
+
 }
 static W text(HWND h){int n=GetWindowTextLengthW(h);W s(static_cast<size_t>(n)+1,L'\0');GetWindowTextW(h,s.data(),n+1);s.resize(n);return s;}
 static bool vni(){return SendMessageW(mode,CB_GETCURSEL,0,0)==0;}
-static W code(W s){s=lower(s);if(vni()){auto it=aliases.find(s);if(it!=aliases.end())return it->second;}return normalized(s);}
+static W lookup_code(W s,bool useVni){
+ s=lower(s);if(useVni){auto it=aliases.find(s);if(it!=aliases.end())s=it->second;}
+ s=normalized(s);auto it=telexAlias.find(s);if(it!=telexAlias.end())return it->second;return s;
+}
+static W code(W s){return lookup_code(s,vni());}
 static W reading(W s){auto k=code(s);auto it=readings.find(k);if(it!=readings.end())return it->second;return s;}
 static void refresh(bool reset=true){
  if(reset){page=0;selectMode=false;candidates.clear();auto it=dict.find(code(text(input)));if(it!=dict.end())candidates=it->second;}
@@ -148,7 +161,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
   if((id==2&&event==EN_CHANGE)||(id==1&&event==CBN_SELCHANGE))refresh();
   if((id==3&&event==LBN_DBLCLK)||id==5){auto i=SendMessageW(list,LB_GETCURSEL,0,0);if(i>=0)choose(static_cast<size_t>(i));}
   if(id==6){W msg=L"Từ điển: "+std::to_wstring(rowCount)+L" bản ghi\nGlyph cơ sở: "+std::to_wstring(required.size())+L"\nFont nhúng: goNom Han (Jigmo, CC0)";MessageBoxW(h,msg.c_str(),L"goNom Audit",MB_OK);}
-  if(id==7){auto license=widen(read_checked(105));MessageBoxW(h,license.c_str(),L"goNom — Font attribution",MB_OK);}
+  if(id==7){auto license=widen(read_checked(105))+L"\r\n\r\n"+widen(read_checked(106));MessageBoxW(h,license.c_str(),L"goNom — Font attribution",MB_OK);}
   if(id==8){SendMessageW(output,EM_SETSEL,0,-1);SendMessageW(output,WM_COPY,0,0);}
   return 0;}
  case WM_DESTROY:PostQuitMessage(0);return 0;
@@ -159,11 +172,34 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int show){
  bool test=W(cmd)==L"--self-test";
  try{
   struct FontCleanup{~FontCleanup(){if(hana)DeleteObject(hana);if(privateFont)RemoveFontMemResourceEx(privateFont);}} cleanup;
-  if(test){RestrictedTest restricted;load();load_font();
-   return rowCount==EXPECTED_ROWS&&required.size()==EXPECTED_BASES&&dict.count(L"noom")&&dict.count(L"nam")&&dict.count(L"tooi")&&dict.count(L"hans")&&aliases.count(L"tieng61")?0:1;}
+  // Run identical input initialization under a restricted impersonation token in CI.
+  std::unique_ptr<RestrictedTest> restricted;
+  if(test)restricted=std::make_unique<RestrictedTest>();
   load();load_font();
+  if(rowCount!=EXPECTED_ROWS||required.size()!=EXPECTED_BASES)throw std::runtime_error("Data count mismatch");
+  if(test){
+   for(const auto& row:originalRows){auto it=dict.find(row.first);if(it==dict.end()||std::find(it->second.begin(),it->second.end(),row.second)==it->second.end())throw std::runtime_error("Lost dictionary row");}
+   auto has=[](W key,bool v,W expected){auto it=dict.find(lookup_code(key,v));return it!=dict.end()&&std::find(it->second.begin(),it->second.end(),expected)!=it->second.end();};
+   if(!has(L"noom",false,L"喃")||!has(L"nom6",true,L"喃")||!has(L"nam",true,L"南")||!has(L"tooi",false,L"碎")||!has(L"hans",false,L"漢")||!has(L"han1",true,L"漢")||!aliases.count(L"tieng61"))throw std::runtime_error("Lookup regression");
+  }
   WNDCLASSW wc{};wc.lpfnWndProc=wnd;wc.hInstance=inst;wc.lpszClassName=L"goNomPortable";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(inst,MAKEINTRESOURCEW(1));wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);RegisterClassW(&wc);
   auto h=CreateWindowW(wc.lpszClassName,L"goNom Unicode Portable — Hán Nôm",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,CW_USEDEFAULT,CW_USEDEFAULT,704,660,nullptr,nullptr,inst,nullptr);
-  if(!h)return 1;ShowWindow(h,show);UpdateWindow(h);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return 0;
+  if(!h)return 1;
+  if(test){
+   // Hidden real Win32 control smoke test, not a substitute for visual QA.
+   SendMessageW(mode,CB_SETCURSEL,1,0);
+   SetWindowTextW(input,L"noom");refresh();
+   if(SendMessageW(list,LB_GETCOUNT,0,0)<=0||candidates.empty())return 1;
+   W first=candidates[0];SendMessageW(input,WM_CHAR,L'1',0);
+   if(text(output)!=first)return 1;
+   SetWindowTextW(input,L"hans");refresh();SendMessageW(input,WM_CHAR,L'\r',0);
+   if(text(output).find(L"hán")==W::npos)return 1;
+   SendMessageW(mode,CB_SETCURSEL,0,0);SetWindowTextW(input,L"nom6");refresh();
+   if(candidates.empty())return 1;
+   SetWindowTextW(input,L"han2");refresh();
+   if(candidates.size()>=12&&SendMessageW(list,LB_GETCOUNT,0,0)!=12)return 1;
+   DestroyWindow(h);return 0;
+  }
+  ShowWindow(h,show);UpdateWindow(h);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return 0;
  }catch(...){if(!test)MessageBoxW(nullptr,L"Không thể xác minh dữ liệu hoặc font nhúng goNom.",L"goNom Portable",MB_OK|MB_ICONERROR);return 1;}
 }
