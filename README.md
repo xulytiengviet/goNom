@@ -1,10 +1,14 @@
-# goNom Unicode v1.2 Preview
+# goNom Unicode — v1.3 UI development / v1.2 Preview
 
 Bộ soạn thảo Hán Nôm Unicode độc lập cho Windows, phát triển trên nền dữ liệu goNom/Rime và lõi kiểm chứng VNI/Telex UniKey. Long Ngo phát triển bản tích hợp C++.
 
 **Trạng thái: Technical CI PASS; nghiệm thu phát hành chính thức BLOCKED.** Đây là bản thử nghiệm chưa ký Authenticode, không phải bản đã được chứng nhận an toàn.
 
 [Trang tải goNom Unicode v1.2](https://xulytiengviet.github.io/goNom/) · [CI v1.2](https://github.com/xulytiengviet/goNom/actions/runs/48930686388)
+
+## v1.3 — giao diện Unicode
+
+Noto Sans từ Google Fonts, nhúng riêng trong EXE; chữ Nôm vẫn dùng goNom Han với 10 IVS. DPI PerMonitorV2, cửa sổ co giãn, lưới tự bố trí, A−/A+ đổi cỡ chữ Hán Nôm, giảm vẽ lại khi gõ. v1.3 đang kiểm thử; các link tải hiện là v1.2.
 
 ## v1.2 — nâng cấp VNI và khung ứng viên
 

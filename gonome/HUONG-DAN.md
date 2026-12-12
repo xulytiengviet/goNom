@@ -3,3 +3,6 @@ See RELEASE-GATE.md. One goNom.exe per x86/x64, no admin, no NomIME required for
 
 ## v1.2 development
 VNI tích hợp: gõ bang82 để được bằng, dùng Tab để ưu tiên chọn số; không bật UniKey đồng thời. Unicode từ UniKey/EVKey: chọn chế độ này, bật VNI ở UniKey, gõ bằng hoặc dán Unicode. Telex bawngf tương đương. Gợi ý rộng chỉ với mã ASCII không dấu; có thể tắt. 12 ứng viên mặc định, mở rộng tối đa 60 chữ đơn, tự điều chỉnh số cột cho cụm nhiều chữ; chuột chọn. Space nối âm, cụm từ từ điển trước, ghép âm giới hạn 240; Enter ra Quốc ngữ. Chưa kiểm định giao diện Windows sạch, không phát hành chính thức.
+
+## v1.3 UI development
+Font giao diện goNom UI (Noto Sans, OFL), nhúng offline. Font goNom Han giữ nguyên. Cửa sổ co giãn theo DPI; A−/A+ điều chỉnh chữ Hán Nôm, lưới và văn bản. Kiểm thử hình học và kiểm tra glyph tiếng Việt tự động; vẫn cần QA trực quan Windows sạch. Không thay link tải cho đến khi CI hoàn tất.

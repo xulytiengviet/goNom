@@ -19,7 +19,7 @@ add_executable(goNomPortable WIN32 portable.cpp portable.rc "${PAYLOAD_HEADER_DI
 set_target_properties(goNomPortable PROPERTIES OUTPUT_NAME "goNom")
 target_include_directories(goNomPortable PRIVATE "${PAYLOAD_HEADER_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(goNomPortable PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(goNomPortable PRIVATE user32 gdi32 advapi32 bcrypt dwrite normaliz)
+target_link_libraries(goNomPortable PRIVATE user32 gdi32 advapi32 bcrypt dwrite normaliz comctl32)
 if(GONOM_BUILD_LEGACY_SETUP)
   target_link_libraries(goNomSetup PRIVATE advapi32)
 endif()
