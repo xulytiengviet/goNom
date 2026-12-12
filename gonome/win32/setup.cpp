@@ -51,7 +51,7 @@ static std::string sha256(const Bytes& b){
 }
 static void write_new(const fs::path& p,const Bytes& b){
  safe_path(p,true);
- Handle f(CreateFileW(p.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL|FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
+ Handle f(CreateFileW(p.c_str(),GENERIC_WRITE|DELETE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL|FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
  DWORD n=0;
  if(!WriteFile(f.h,b.data(),static_cast<DWORD>(b.size()),&n,nullptr)||n!=b.size()||!FlushFileBuffers(f.h)){
   FILE_DISPOSITION_INFO del{TRUE};SetFileInformationByHandle(f.h,FileDispositionInfo,&del,sizeof(del));throw std::runtime_error("Write failed");
@@ -59,7 +59,7 @@ static void write_new(const fs::path& p,const Bytes& b){
 }
 static void install(const fs::path& src,const fs::path& dst){
  safe_path(src);safe_path(dst);
- check((attrs(dst)&FILE_ATTRIBUTE_DIRECTORY)!=0,"NomIME must be initialized");
+ check(attrs(dst)!=INVALID_FILE_ATTRIBUTES&&(attrs(dst)&FILE_ATTRIBUTE_DIRECTORY)!=0,"NomIME must be initialized");
  std::vector<std::pair<fs::path,Bytes>> pending;
  for(const auto& item:payload){
   fs::path rel(item.path);
@@ -77,7 +77,7 @@ static void install(const fs::path& src,const fs::path& dst){
   pending.emplace_back(cfg,Bytes(t.begin(),t.end()));
  }
  auto lua=dst/L"lua";safe_path(lua,true);
- bool created_dir=false;std::vector<fs::path> created;
+ bool created_dir=false;std::vector<fs::path> created;created.reserve(pending.size());
  try{
   if(attrs(lua)==INVALID_FILE_ATTRIBUTES){check(CreateDirectoryW(lua.c_str(),nullptr)!=0,"Cannot create lua directory");created_dir=true;}
   for(const auto& item:pending){write_new(item.first,item.second);created.push_back(item.first);}
@@ -100,7 +100,7 @@ static fs::path target(){
 }
 static int self_test(const fs::path& source){
  wchar_t tmp[MAX_PATH],name[MAX_PATH];
- check(GetTempPathW(MAX_PATH,tmp)>0,"Temp path unavailable");
+ DWORD tn=GetTempPathW(MAX_PATH,tmp);check(tn>0&&tn<MAX_PATH,"Temp path unavailable");
  check(GetTempFileNameW(tmp,L"gnm",0,name)!=0,"Temp file unavailable");
  DeleteFileW(name);check(CreateDirectoryW(name,nullptr)!=0,"Temp dir unavailable");
  fs::path root(name);
