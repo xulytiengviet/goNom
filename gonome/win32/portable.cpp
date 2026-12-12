@@ -106,6 +106,7 @@ static void refresh(bool reset=true){
  }
  if(start<candidates.size())SendMessageW(list,LB_SETCURSEL,0,0);
  W label=L"Âm: "+r+L" | "+std::to_wstring(candidates.size())+L" ứng viên | Trang "+std::to_wstring(page+1)+(selectMode?L" | Chọn số":L"");
+ if(!text(input).empty()&&candidates.empty())label+=L" | Không có mục từ";
  SetWindowTextW(status,label.c_str());
 }
 // Draw exact glyph indices for Hán-Nôm candidates, including supplementary IVS.
@@ -180,12 +181,14 @@ static LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
  return DefWindowProcW(h,m,w,l);
 }
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int show){
- bool test=W(cmd)==L"--self-test";
+ const bool standard=W(cmd)==L"--standard-user-test";
+ const bool test=W(cmd)==L"--self-test"||standard;
  try{
   struct FontCleanup{~FontCleanup(){if(renderFace)renderFace->Release();if(hana)DeleteObject(hana);if(privateFont)RemoveFontMemResourceEx(privateFont);}} cleanup;
   // Run identical input initialization under a restricted impersonation token in CI.
   std::unique_ptr<RestrictedTest> restricted;
-  if(test)restricted=std::make_unique<RestrictedTest>();
+  if(test&&!standard)restricted=std::make_unique<RestrictedTest>();
+  if(standard)require_standard_user();
   load();load_font();
   if(rowCount!=EXPECTED_ROWS||required.size()!=EXPECTED_BASES)throw std::runtime_error("Data count mismatch");
   if(test){

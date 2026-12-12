@@ -23,3 +23,17 @@ public:
  ~RestrictedTest(){if(active){RevertToSelf();CloseHandle(limited);}}
  RestrictedTest(const RestrictedTest&)=delete;
 };
+
+inline void require_standard_user(){
+ HANDLE processToken=nullptr;
+ if(!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&processToken))throw std::runtime_error("Cannot inspect process token");
+ TOKEN_ELEVATION elevation{};TOKEN_ELEVATION_TYPE type=TokenElevationTypeDefault;DWORD n=0;
+ bool ok=GetTokenInformation(processToken,TokenElevation,&elevation,sizeof(elevation),&n)!=0&&
+ GetTokenInformation(processToken,TokenElevationType,&type,sizeof(type),&n)!=0;
+ CloseHandle(processToken);
+ SID_IDENTIFIER_AUTHORITY nt=SECURITY_NT_AUTHORITY;PSID admin=nullptr;BOOL member=TRUE;
+ if(!AllocateAndInitializeSid(&nt,2,SECURITY_BUILTIN_DOMAIN_RID,DOMAIN_ALIAS_RID_ADMINS,0,0,0,0,0,0,&admin))throw std::runtime_error("Admin SID unavailable");
+ BOOL membership=CheckTokenMembership(nullptr,admin,&member);FreeSid(admin);
+ if(!ok||!membership||member||elevation.TokenIsElevated||type!=TokenElevationTypeDefault)
+   throw std::runtime_error("Run from a real non-admin standard user, not a filtered administrator");
+}

@@ -8,3 +8,6 @@ Do not publish GitHub Releases or call this accepted until ALL gates pass:
 5. Security review, current antivirus scan on final signed binaries (CI Defender scan is preliminary, not independent certification), Authenticode signature and verification, test Chrome/SmartScreen without disabling protections. No signature or scan means no accepted release.
 6. User acceptance: one downloadable executable per architecture; no external font/data/installer; no unsupported global IME claim.
 CI produces INTERNAL-AUDIT artifacts only on automated gate success. No release publishing action. Release requires documented human evidence; do not call absence of Chrome warning proof of safety.
+
+## Evidence and enforcement
+See audit/CLEAN-WINDOWS-QA.md, audit/evidence.template.json and audit/verify_release.ps1. A genuine non-admin run uses --standard-user-test. The developer verifier rejects missing evidence, mismatched hashes, wrong architectures, untrusted signature/publisher or absent timestamp. Raw reports require independent human review; no automatic release occurs. Do not treat the blank evidence template as PASS.
