@@ -1,0 +1,65 @@
+{
+  "schema": "gonome-acceptance-v1",
+  "commit": "",
+  "reviewer": "",
+  "reviewed": false,
+  "binaries": [
+    {
+      "arch": "x86",
+      "sha256": "",
+      "unsigned_to_signed_code_verified": false,
+      "browser_review": "NOT_TESTED",
+      "scans": [],
+      "clean_windows": [
+        {
+          "os": "Windows10-x86",
+          "sha256": "",
+          "standard_user_exit_code": null,
+          "standard_user_verified": false,
+          "visual": "NOT_TESTED",
+          "all_ivs": "NOT_TESTED",
+          "no_admin": "NOT_TESTED",
+          "offline": "NOT_TESTED",
+          "input": "NOT_TESTED",
+          "single_file": "NOT_TESTED",
+          "report_sha256": ""
+        }
+      ]
+    },
+    {
+      "arch": "x64",
+      "sha256": "",
+      "unsigned_to_signed_code_verified": false,
+      "browser_review": "NOT_TESTED",
+      "scans": [],
+      "clean_windows": [
+        {
+          "os": "Windows10-x64",
+          "sha256": "",
+          "standard_user_exit_code": null,
+          "standard_user_verified": false,
+          "visual": "NOT_TESTED",
+          "all_ivs": "NOT_TESTED",
+          "no_admin": "NOT_TESTED",
+          "offline": "NOT_TESTED",
+          "input": "NOT_TESTED",
+          "single_file": "NOT_TESTED",
+          "report_sha256": ""
+        },
+        {
+          "os": "Windows11-x64",
+          "sha256": "",
+          "standard_user_exit_code": null,
+          "standard_user_verified": false,
+          "visual": "NOT_TESTED",
+          "all_ivs": "NOT_TESTED",
+          "no_admin": "NOT_TESTED",
+          "offline": "NOT_TESTED",
+          "input": "NOT_TESTED",
+          "single_file": "NOT_TESTED",
+          "report_sha256": ""
+        }
+      ]
+    }
+  ]
+}
