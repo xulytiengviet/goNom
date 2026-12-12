@@ -1,3 +1,34 @@
+# goNom Unicode v1.1 Preview
+
+Bộ soạn thảo Hán Nôm Unicode độc lập cho Windows, phát triển trên nền dữ liệu goNom/Rime và lõi kiểm chứng VNI/Telex UniKey. Long Ngo phát triển bản tích hợp C++.
+
+**Trạng thái: Technical CI PASS; nghiệm thu phát hành chính thức BLOCKED.** Đây là bản thử nghiệm chưa ký Authenticode, không phải bản đã được chứng nhận an toàn.
+
+## Tải bản Preview để kiểm định
+
+Chọn đúng kiến trúc hệ điều hành. Mỗi ZIP chứa một tập tin ứng dụng `goNom.exe` với từ điển, font và icon nhúng sẵn, không cần bộ cài hoặc Administrator. Chỉ dùng cho kiểm định có kiểm soát; không chạy nếu Chrome hoặc Windows cảnh báo.
+
+| Windows | Tải artifact kiểm định | SHA-256 của goNom.exe (không phải ZIP) |
+|---|---|---|
+| 32-bit (x86) | [Win32 Preview](https://github.com/xulytiengviet/goNom/actions/runs/48928566961/artifacts/16597430819) | `ae23f91dfcea05f9fb29e523e3ba61a971ce588c9df75dbe0cf53c8bd6fa54c2` |
+| 64-bit (x64) | [Win64 Preview](https://github.com/xulytiengviet/goNom/actions/runs/48928566961/artifacts/16596044940) | `9d02514bf6aa9956bf08db699ce0379c9c16ac0e7b1f9c16e275d293c6975b52` |
+
+Artifact GitHub Actions cần đăng nhập GitHub và chỉ lưu 3 ngày. Nếu hết hạn, xem [các lần build mới trên main](https://github.com/xulytiengviet/goNom/actions/workflows/gonome.yml?query=branch%3Amain) và kiểm tra báo cáo của đúng lần chạy; không nhầm artifact kiểm định chưa ký với Release chính thức. [Trang Releases](https://github.com/xulytiengviet/goNom/releases) chỉ dành cho bản đủ hồ sơ nghiệm thu.
+
+## Kết quả kiểm định đã xác nhận
+
+[CI run 48928566961](https://github.com/xulytiengviet/goNom/actions/runs/48928566961): 7/7 job thành công, gồm 33.142 bản ghi từ điển, 18.014 mã Unicode cơ sở, 10/10 chuỗi IVS trong font nhúng, kiểm thử VNI/Telex và 12 ứng viên, x86/x64, restricted token và ClamAV (0/2 phát hiện trên đúng hai EXE thử nghiệm). Defender trên hosted runner UNAVAILABLE, chưa quét; Windows sạch và Authenticode chưa hoàn thành. Không vô hiệu hóa bảo vệ hệ thống. Xem [báo cáo trạng thái](https://github.com/xulytiengviet/goNom/actions/runs/48928566961/artifacts/16596848211) và [tiêu chuẩn nghiệm thu](gonome/RELEASE-GATE.md).
+
+## Sử dụng
+
+- Giao diện soạn thảo độc lập, Unicode, VNI/Telex; 12 ứng viên mỗi trang.
+- Số 1–9 chọn ứng viên; với VNI, Tab chuyển pha chọn số nếu trùng phím dấu. Enter xuất Quốc ngữ; Space xuất âm và khoảng trắng; trái/phải hoặc +/- đổi trang. Chọn ứng viên 10–12 bằng chuột hoặc nút Chọn dòng.
+- Font nhúng goNom Han (Minh Nguyen, Nom Na Tong, Jigmo), không cần cài font. Không phải Hana Pro/Hana KaiTi.
+- Chuyển UniKey/EVKey về ABC để tránh xung đột. Không phải bộ gõ TSF toàn hệ thống như UniKey; sao chép văn bản sang ứng dụng đích.
+- Xem [hướng dẫn](gonome/HUONG-DAN.md) và [kiểm thử Windows sạch](gonome/audit/CLEAN-WINDOWS-QA.md).
+
+## Nguồn gốc dự án Rime (giữ nguyên)
+
 # rime-ime-han-nom-data
 
 Han Nom Telex schema and dictionary data for Rime (https://rime.im).

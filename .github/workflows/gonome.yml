@@ -1,7 +1,7 @@
 name: goNom Unicode native preview
 on:
   push:
-    branches: ['gonome/vni-telex-unicode']
+    branches: ['main', 'gonome/vni-telex-unicode']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -226,35 +226,32 @@ jobs:
           name: preliminary-clamav-reports
           path: reports/
           if-no-files-found: warn
-  release-gate:
-    name: Release gate (security + human evidence)
+  acceptance-report:
+    name: CI acceptance report (not release approval)
     needs: [package, windows, defender-evidence, independent-clamav]
     if: always()
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Verify status policy regression tests
+        run: python3 -m unittest discover -s gonome/audit -p 'test_ci_status.py' -v
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        if: needs.defender-evidence.result == 'success'
         with:
           pattern: defender-evidence-*
           path: defender
-      - name: Enforce release gate
-        shell: bash
+      - name: Report technical CI and outstanding release requirements
         env:
           PACKAGE_RESULT: ${{ needs.package.result }}
           WINDOWS_RESULT: ${{ needs.windows.result }}
           DEFENDER_RESULT: ${{ needs.defender-evidence.result }}
           CLAMAV_RESULT: ${{ needs.independent-clamav.result }}
-        run: |
-          python3 - <<'PY'
-          import os,json,pathlib
-          blockers=[]
-          for k in ('PACKAGE_RESULT','WINDOWS_RESULT','DEFENDER_RESULT','CLAMAV_RESULT'):
-              if os.environ[k]!='success':blockers.append(k+'='+os.environ[k])
-          for arch in ('win32-x86','win64-x64'):
-              p=pathlib.Path('defender')/('defender-evidence-'+arch)/'defender.json'
-              status=json.loads(p.read_text(encoding='utf-8-sig'))['status'] if p.is_file() else 'MISSING'
-              if status!='PASS':blockers.append('Defender '+arch+': '+status)
-          blockers.extend(['Authenticode and final signed-binary scan evidence not supplied','Clean Windows standard-user visual QA and independent reviewer approval not supplied'])
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
-              f.write('## RELEASE BLOCKED — not accepted\n'+''.join('- '+b+'\n' for b in blockers))
-          raise SystemExit('RELEASE BLOCKED: '+'; '.join(blockers))
-          PY
+        run: python3 gonome/audit/ci_status.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: acceptance-status
+          path: acceptance-status.json
+          if-no-files-found: warn
