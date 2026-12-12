@@ -201,26 +201,49 @@ static HWND control(HWND h,const wchar_t* cls,const wchar_t* caption,DWORD style
 }
 static LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
  switch(m){
- case WM_MEASUREITEM:{auto* mi=reinterpret_cast<MEASUREITEMSTRUCT*>(l);if(mi->CtlID==3){mi->itemHeight=25;return TRUE;}break;}
- case WM_DRAWITEM:{auto* di=reinterpret_cast<DRAWITEMSTRUCT*>(l);if(di->CtlID==3&&di->itemID!=UINT(-1)){auto old=SelectObject(di->hDC,hana);FillRect(di->hDC,&di->rcItem,GetSysColorBrush((di->itemState&ODS_SELECTED)?COLOR_HIGHLIGHT:COLOR_WINDOW));SetBkMode(di->hDC,TRANSPARENT);SetTextColor(di->hDC,GetSysColor((di->itemState&ODS_SELECTED)?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT));auto i=page*12+di->itemID;if(i<candidates.size()){W line=std::to_wstring(di->itemID+1)+L". "+candidates[i]+L"   "+reading(text(input));if(!draw_candidate(di->hDC,line,di->rcItem.left+3,di->rcItem.top+1))TextOutW(di->hDC,di->rcItem.left+3,di->rcItem.top+1,L"[glyph error]",13);}SelectObject(di->hDC,old);return TRUE;}break;}
+ case WM_MEASUREITEM:{auto* mi=reinterpret_cast<MEASUREITEMSTRUCT*>(l);if(mi->CtlID==3){mi->itemHeight=44;return TRUE;}break;}
+ case WM_DRAWITEM:{
+  auto* di=reinterpret_cast<DRAWITEMSTRUCT*>(l);if(di->CtlID==3&&di->itemID!=UINT(-1)){
+   RECT rc=di->rcItem;FillRect(di->hDC,&rc,GetSysColorBrush(COLOR_WINDOW));SetBkMode(di->hDC,TRANSPARENT);
+   for(size_t col=0;col<12;++col){
+    size_t pos=di->itemID*12+col,idx=page*page_size()+pos;if(idx>=candidates.size())break;
+    RECT cell=rc;cell.left=rc.left+(rc.right-rc.left)*static_cast<int>(col)/12;cell.right=rc.left+(rc.right-rc.left)*static_cast<int>(col+1)/12;
+    bool active=pos==cursor;FillRect(di->hDC,&cell,GetSysColorBrush(active?COLOR_HIGHLIGHT:COLOR_WINDOW));
+    SetTextColor(di->hDC,GetSysColor(active?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT));
+    int saved=SaveDC(di->hDC);IntersectClipRect(di->hDC,cell.left,cell.top,cell.right,cell.bottom);
+    SelectObject(di->hDC,GetStockObject(DEFAULT_GUI_FONT));W num=std::to_wstring(pos+1);TextOutW(di->hDC,cell.left+2,cell.top,num.c_str(),static_cast<int>(num.size()));
+    SelectObject(di->hDC,hana);
+    if(!draw_candidate(di->hDC,candidates[idx],cell.left+17,cell.top+1))TextOutW(di->hDC,cell.left+17,cell.top,L"?",1);
+    SelectObject(di->hDC,GetStockObject(DEFAULT_GUI_FONT));
+    if(checked(readingButton)){W rr=candidateReadings[idx];TextOutW(di->hDC,cell.left+2,cell.top+25,rr.c_str(),static_cast<int>(rr.size()));}
+    RestoreDC(di->hDC,saved);
+   }return TRUE;
+  }break;}
  case WM_CREATE:{
-  mode=control(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,16,12,150,140,1);SendMessageW(mode,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"VNI"));SendMessageW(mode,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Telex"));SendMessageW(mode,CB_SETCURSEL,0,0);
-  control(h,L"STATIC",L"Tắt UniKey/EVKey hoặc chuyển ABC trước khi nhập.",0,180,16,490,24,0);
+  mode=control(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,16,12,225,160,1);SendMessageW(mode,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"VNI tích hợp"));SendMessageW(mode,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Telex tích hợp"));SendMessageW(mode,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Unicode từ UniKey/EVKey"));SendMessageW(mode,CB_SETCURSEL,0,0);
+  hint=control(h,L"STATIC",L"VNI tích hợp: UniKey/EVKey chuyển ABC.",0,250,16,416,24,0);
   input=control(h,L"EDIT",L"",WS_BORDER|ES_AUTOHSCROLL|WS_TABSTOP,16,48,650,30,2);SendMessageW(input,EM_SETLIMITTEXT,64,0);
-  list=control(h,L"LISTBOX",L"",WS_BORDER|WS_VSCROLL|LBS_NOTIFY|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS,16,116,650,310,3);
+  list=control(h,L"LISTBOX",L"",WS_BORDER|LBS_NOINTEGRALHEIGHT|LBS_NOTIFY|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS,16,116,650,49,3);
   status=control(h,L"STATIC",L"",0,16,86,650,24,0);
-  output=control(h,L"EDIT",L"",WS_BORDER|ES_MULTILINE|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,16,436,650,130,4);
+  output=control(h,L"EDIT",L"",WS_BORDER|ES_MULTILINE|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,16,175,650,390,4);
+  expandButton=control(h,L"BUTTON",L"Mở rộng",BS_PUSHBUTTON,16,610,110,28,9);
+  broadButton=control(h,L"BUTTON",L"Gợi ý rộng",BS_AUTOCHECKBOX,138,610,130,28,10);SendMessageW(broadButton,BM_SETCHECK,BST_CHECKED,0);
+  readingButton=control(h,L"BUTTON",L"Hiện âm Hán Việt",BS_AUTOCHECKBOX,280,610,180,28,11);SendMessageW(readingButton,BM_SETCHECK,BST_CHECKED,0);
   control(h,L"BUTTON",L"Chọn dòng",BS_PUSHBUTTON,16,576,115,30,5);
   control(h,L"BUTTON",L"Kiểm tra dữ liệu",BS_PUSHBUTTON,144,576,145,30,6);
   control(h,L"BUTTON",L"Giấy phép font",BS_PUSHBUTTON,300,576,150,30,7);
   control(h,L"BUTTON",L"Sao chép hết",BS_PUSHBUTTON,465,576,190,30,8);
   // Verified memory font loaded before window creation.
   SendMessageW(list,WM_SETFONT,reinterpret_cast<WPARAM>(hana),TRUE);SendMessageW(output,WM_SETFONT,reinterpret_cast<WPARAM>(hana),TRUE);
+  oldList=reinterpret_cast<WNDPROC>(SetWindowLongPtrW(list,GWLP_WNDPROC,reinterpret_cast<LONG_PTR>(grid_proc)));
   oldInput=reinterpret_cast<WNDPROC>(SetWindowLongPtrW(input,GWLP_WNDPROC,reinterpret_cast<LONG_PTR>(input_proc)));SetFocus(input);refresh();return 0;}
  case WM_COMMAND:{
   auto id=LOWORD(w),event=HIWORD(w);
-  if((id==2&&event==EN_CHANGE)||(id==1&&event==CBN_SELCHANGE))refresh();
-  if((id==3&&event==LBN_DBLCLK)||id==5){auto i=SendMessageW(list,LB_GETCURSEL,0,0);if(i>=0)choose(static_cast<size_t>(i));}
+  if((id==2&&event==EN_CHANGE)||(id==1&&event==CBN_SELCHANGE)||id==10)refresh();
+  if(id==1&&event==CBN_SELCHANGE)SetWindowTextW(hint,input_mode()==2?L"UniKey/EVKey: bật VNI hoặc Telex; nhận Unicode.":L"Bộ gõ tích hợp: UniKey/EVKey chuyển ABC.");
+  if(id==5)choose(cursor);
+  if(id==9)toggle_expanded(!expanded);
+  if(id==11)InvalidateRect(list,nullptr,TRUE);
   if(id==6){W msg=L"Từ điển: "+std::to_wstring(rowCount)+L" bản ghi\nGlyph cơ sở: "+std::to_wstring(required.size())+L"\nFont nhúng: goNom Han (Minh Nguyen + Nom Na Tong + Jigmo)";MessageBoxW(h,msg.c_str(),L"goNom Audit",MB_OK);}
   if(id==7){auto license=widen(read_checked(105))+L"\r\n\r\n"+widen(read_checked(106));MessageBoxW(h,license.c_str(),L"goNom — Font attribution",MB_OK);}
   if(id==8){SendMessageW(output,EM_SETSEL,0,-1);SendMessageW(output,WM_COPY,0,0);}
@@ -246,7 +269,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int show){
    if(!has(L"noom",false,L"喃")||!has(L"nom6",true,L"喃")||!has(L"nam",true,L"南")||!has(L"tooi",false,L"碎")||!has(L"hans",false,L"漢")||!has(L"han1",true,L"漢")||!aliases.count(L"tieng61"))throw std::runtime_error("Lookup regression");
   }
   WNDCLASSW wc{};wc.lpfnWndProc=wnd;wc.hInstance=inst;wc.lpszClassName=L"goNomPortable";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(inst,MAKEINTRESOURCEW(1));wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);RegisterClassW(&wc);
-  auto h=CreateWindowW(wc.lpszClassName,L"goNom Unicode Portable — Hán Nôm",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,CW_USEDEFAULT,CW_USEDEFAULT,704,660,nullptr,nullptr,inst,nullptr);
+  auto h=CreateWindowW(wc.lpszClassName,L"goNom Unicode Portable — Hán Nôm",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,CW_USEDEFAULT,CW_USEDEFAULT,704,710,nullptr,nullptr,inst,nullptr);
   if(!h)return 1;
   if(test){
    // Hidden real Win32 control smoke test, not a substitute for visual QA.
@@ -260,9 +283,17 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int show){
    SendMessageW(mode,CB_SETCURSEL,0,0);SetWindowTextW(input,L"nom6");refresh();
    if(candidates.empty())return 1;
    SendMessageW(mode,CB_SETCURSEL,1,0);SetWindowTextW(input,L"phi");refresh();
-   if(candidates.size()<24||SendMessageW(list,LB_GETCOUNT,0,0)!=12)return 1;
-   SendMessageW(input,WM_KEYDOWN,VK_RIGHT,0);if(page!=1||SendMessageW(list,LB_GETCOUNT,0,0)!=12)return 1;
+   if(candidates.size()<24||SendMessageW(list,LB_GETCOUNT,0,0)!=1)return 1;
+   SendMessageW(input,WM_KEYDOWN,VK_RIGHT,0);if(page!=1||SendMessageW(list,LB_GETCOUNT,0,0)!=1)return 1;
    SendMessageW(input,WM_KEYDOWN,VK_LEFT,0);if(page!=0)return 1;
+   toggle_expanded(true);if(SendMessageW(list,LB_GETCOUNT,0,0)<2)return 1;toggle_expanded(false);
+   SendMessageW(broadButton,BM_SETCHECK,BST_UNCHECKED,0);
+   SendMessageW(mode,CB_SETCURSEL,0,0);SetWindowTextW(input,L"bang");SendMessageW(input,EM_SETSEL,4,4);SendMessageW(input,WM_CHAR,L'8',0);SendMessageW(input,WM_CHAR,L'2',0);
+   if(text(input)!=L"bang82"||reading(text(input))!=L"bằng"||candidates.empty())return 1;
+   auto exact=candidates;SendMessageW(mode,CB_SETCURSEL,1,0);SetWindowTextW(input,L"bawngf");refresh();if(candidates!=exact)return 1;
+   SendMessageW(mode,CB_SETCURSEL,2,0);SetWindowTextW(input,L"bằng");refresh();if(candidates!=exact)return 1;
+   SetWindowTextW(input,L"bằng hữu");refresh();if(candidates.empty())return 1;
+   SendMessageW(broadButton,BM_SETCHECK,BST_CHECKED,0);SetWindowTextW(input,L"bang");refresh();if(candidates.size()<=12)return 1;
    HDC dc=CreateCompatibleDC(nullptr);HBITMAP bitmap=CreateBitmap(512,64,1,32,nullptr);if(!dc||!bitmap)return 1;auto oldBitmap=SelectObject(dc,bitmap);auto old=SelectObject(dc,hana);bool rendered=true;for(const auto& item:variants){W s;for(unsigned c:{item.base,item.selector}){if(c<=0xffff)s+=static_cast<wchar_t>(c);else{c-=0x10000;s+=static_cast<wchar_t>(0xd800+(c>>10));s+=static_cast<wchar_t>(0xdc00+(c&1023));}}rendered=draw_candidate(dc,s,0,0)&&rendered;}SelectObject(dc,old);SelectObject(dc,oldBitmap);DeleteObject(bitmap);DeleteDC(dc);if(!rendered)return 1;
    DestroyWindow(h);return 0;
   }

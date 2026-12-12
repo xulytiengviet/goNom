@@ -40,6 +40,8 @@ jobs:
           PY
       - name: Independent C++ dictionary regression
         run: |
+          g++ -std=c++17 -O2 -Wall -Wextra gonome/tests/input_index_test.cpp -o build/input-index-test
+          build/input-index-test
           g++ -std=c++17 -O2 -Wall -Wextra gonome/tests/normalize_test.cpp -o build/normalize-test
           build/normalize-test dist/hannom-telex.dict.yaml dist/lua/gonome-vni.tsv | tee normalize-audit.txt
           test ${PIPESTATUS[0]} -eq 0

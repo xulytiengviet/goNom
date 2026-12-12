@@ -1,2 +1,5 @@
 # goNom v1.1 single-file preview (not accepted)
 See RELEASE-GATE.md. One goNom.exe per x86/x64, no admin, no NomIME required for the standalone editor. Do not execute if security warnings occur. Font/data embedded; font goNom Han from Minh Nguyen (OFL), Nom Na Tong (MIT) and Jigmo (CC0), not Hana Pro. No official download until release gates pass.
+
+## v1.2 development
+VNI tích hợp: gõ bang82 để được bằng, dùng Tab để ưu tiên chọn số; không bật UniKey đồng thời. Unicode từ UniKey/EVKey: chọn chế độ này, bật VNI ở UniKey, gõ bằng hoặc dán Unicode. Telex bawngf tương đương. Gợi ý rộng chỉ với mã ASCII không dấu; có thể tắt. 12 ô ngang, mở rộng 60, chuột chọn. Space nối âm, cụm từ từ điển trước, ghép âm giới hạn 240; Enter ra Quốc ngữ. Chưa kiểm định giao diện Windows sạch, không phát hành chính thức.
