@@ -42,6 +42,8 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra gonome/tests/input_index_test.cpp -o build/input-index-test
           build/input-index-test
+          g++ -std=c++17 -O2 -Wall -Wextra gonome/tests/layout_test.cpp -o build/layout-test
+          build/layout-test
           g++ -std=c++17 -O2 -Wall -Wextra gonome/tests/normalize_test.cpp -o build/normalize-test
           build/normalize-test dist/hannom-telex.dict.yaml dist/lua/gonome-vni.tsv | tee normalize-audit.txt
           test ${PIPESTATUS[0]} -eq 0
@@ -57,7 +59,8 @@ jobs:
           curl --fail --location --retry 2 --max-time 180 -o jigmo.zip https://kamichikoichi.github.io/jigmo/Jigmo-20250912.zip
           curl --fail --location --retry 2 --max-time 180 -o NomNaTong.ttf https://github.com/nomfoundation/font/releases/download/v5.20/NomNaTong-Regular.ttf
           curl --fail --location --retry 2 --max-time 180 -o MinhNguyen.ttf 'https://raw.githubusercontent.com/TKYKmori/Minh-Nguyen/9f6510f3a658b741664dd270267aa6a1a7084dc3/Minh%20Nguyen%20Regular.ttf'
-          .fontvenv/bin/python gonome/embed_single.py --dist dist --font-zip jigmo.zip --nom-font NomNaTong.ttf --minh-font MinhNguyen.ttf --out embedded
+          curl --fail --location --retry 2 --max-time 180 -o NotoSans.ttf 'https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf'
+          .fontvenv/bin/python gonome/embed_single.py --dist dist --font-zip jigmo.zip --nom-font NomNaTong.ttf --minh-font MinhNguyen.ttf --ui-font NotoSans.ttf --out embedded
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:

@@ -2,6 +2,8 @@
 from pathlib import Path
 import argparse, hashlib, io, json, struct, zipfile, re
 from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
+from fontTools import subset
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen
@@ -24,7 +26,7 @@ def icon(p):
     bmp=struct.pack('<IIIHHIIIIII',40,n,n*2,1,32,0,len(pixels),0,0,0,0)+pixels+bytes(n*4)
     p.write_bytes(struct.pack('<HHHBBBBHHII',0,1,1,n,n,0,0,1,32,len(bmp),22)+bmp)
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--dist',type=Path,required=True);ap.add_argument('--font-zip',type=Path,required=True);ap.add_argument('--nom-font',type=Path,required=True);ap.add_argument('--minh-font',type=Path,required=True);ap.add_argument('--out',type=Path,required=True);a=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('--dist',type=Path,required=True);ap.add_argument('--font-zip',type=Path,required=True);ap.add_argument('--nom-font',type=Path,required=True);ap.add_argument('--minh-font',type=Path,required=True);ap.add_argument('--ui-font',type=Path,required=True);ap.add_argument('--out',type=Path,required=True);a=ap.parse_args()
     out=a.out.resolve();out.mkdir(parents=True,exist_ok=True)
     raw=a.font_zip.read_bytes()
     # Official page labels a 40-hex digest SHA256; check only if it is verifiable as SHA1.
@@ -115,7 +117,26 @@ def main():
     mf=TTFont(io.BytesIO(minh))
     copyright_notes='\n'.join(sorted({rec.toUnicode() for rec in mf['name'].names if rec.nameID in (0,13,14)}))
     credit=out/'attribution.txt';credit.write_text('Minh Nguyen (TKYKmori), derived from Source Han Serif, SIL OFL 1.1. Merged goNom Han font distributed under SIL OFL 1.1. Upstream copyright notices:\n'+copyright_notes+'\n\n'+(Path(__file__).parent/'FONT-LICENSE-OFL.txt').read_text(encoding='utf-8')+'\n\nNom Na Tong (nomfoundation/font v5.20), MIT. Full notice below. Jigmo fonts (2025-09-12), Koichi Kamichi and GlyphWiki contributors. CC0 1.0. https://kamichikoichi.github.io/jigmo/ ; https://creativecommons.org/publicdomain/zero/1.0/ . Subset and merged as goNom Han. goNom dictionary and original Lua: Mike Vo, Keepout2010, MIT (see project LICENSE). UniKey: Pham Kim Long, fcitx5-unikey (build-time verification).\n\n'+(Path(__file__).parent/'FONT-LICENSE-NOMNATONG.txt').read_text(encoding='utf-8'),encoding='utf-8')
-    data={101:dictfile,102:a.dist/'lua/gonome-vni.tsv',103:a.dist/'lua/hannom-telex-syllables.tsv',104:fp,105:credit,106:a.dist/'LICENSE-goNom.txt'}
+    # Static Noto Sans regular, scoped to Latin/Vietnamese and UI symbols.
+    ui_raw=a.ui_font.read_bytes()
+    if hashlib.sha1(b'blob '+str(len(ui_raw)).encode()+b'\x00'+ui_raw).hexdigest()!='75575046c015ff623a848096a15779867ba71453':
+        raise SystemExit('Noto Sans pinned Git blob mismatch')
+    ui=instantiateVariableFont(TTFont(io.BytesIO(ui_raw)),{'wdth':100,'wght':400},inplace=True)
+    ui_required=set(range(32,127))|set(range(0x1ea0,0x1efa))|{ord(c) for c in 'ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯư←→↑↓—–…·'}|{0x300,0x301,0x303,0x309,0x323,0x302,0x306,0x31b}
+    opt=subset.Options();opt.layout_features=['*'];opt.name_IDs=['*'];opt.name_languages=['*']
+    sub=subset.Subsetter(options=opt);sub.populate(unicodes=ui_required|set(range(0xa0,0x250)));sub.subset(ui)
+    for rec in ui['name'].names:
+        value={1:'goNom UI',2:'Regular',3:'goNom UI Regular 1.3',4:'goNom UI',6:'goNomUI',16:'goNom UI',17:'Regular',21:'goNom UI',22:'Regular'}.get(rec.nameID)
+        if value is not None:rec.string=value.encode(rec.getEncoding())
+    for nid,val in {1:'goNom UI',2:'Regular',4:'goNom UI',6:'goNomUI',16:'goNom UI',17:'Regular'}.items():ui['name'].setName(val,nid,3,1,0x409)
+    uip=out/'goNomUI.ttf';ui.recalcTimestamp=False;ui.save(uip)
+    missing_ui=sorted(ui_required-set(TTFont(uip).getBestCmap()))
+    if missing_ui:raise SystemExit('Noto Sans UI glyphs missing: '+str(missing_ui))
+    ui_license=(Path(__file__).parent/'FONT-LICENSE-NOTO.txt').read_text(encoding='utf-8')
+    credit.write_text(credit.read_text(encoding='utf-8')+'\n\nGoogle Fonts Noto Sans (static subset renamed goNom UI):\n'+ui_license,encoding='utf-8')
+    report['ui_font']={'source':'google/fonts@97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/notosans','source_sha256':sha(ui_raw),'embedded_sha256':sha(uip.read_bytes()),'required_codepoints':len(ui_required),'missing':missing_ui}
+    (out/'glyph-audit.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+    data={107:uip,101:dictfile,102:a.dist/'lua/gonome-vni.tsv',103:a.dist/'lua/hannom-telex-syllables.tsv',104:fp,105:credit,106:a.dist/'LICENSE-goNom.txt'}
     ico=out/'gonome.ico';icon(ico)
     def rcpath(p):return p.resolve().as_posix()
     (out/'embedded.rc').write_text('1 ICON "'+rcpath(ico)+'"\n'+''.join(f'{i} RCDATA "{rcpath(p)}"\n' for i,p in data.items()),encoding='utf-8')
