@@ -18,10 +18,10 @@
 #include "restricted_test.h"
 namespace fs=std::filesystem;
 using W=std::wstring;
-static HWND input,output,list,mode,status;static HFONT hana;static WNDPROC oldInput;
+static HWND input,output,list,mode,status,expandButton,broadButton,readingButton,hint;static HFONT hana;static WNDPROC oldInput;
 static IDWriteFontFace* renderFace=nullptr;
 static HANDLE privateFont=nullptr;static size_t rowCount=0;static std::unordered_set<UINT32> required;
-#include "normalize.h"
+#include "input_index.h"
 static void collect(W s){
  for(size_t i=0;i<s.size();++i){UINT32 c=s[i];if(c>=0xd800&&c<=0xdbff&&i+1<s.size()){UINT32 lo=s[++i];if(lo<0xdc00||lo>0xdfff)throw std::runtime_error("Invalid UTF16");c=0x10000+((c-0xd800)<<10)+(lo-0xdc00);}
  if((c>=0xfe00&&c<=0xfe0f)||(c>=0xe0100&&c<=0xe01ef))continue;required.insert(c);}
@@ -30,7 +30,9 @@ static std::unordered_map<W,std::vector<W>> dict;
 static std::unordered_map<W,W> aliases,readings,telexAlias;
 static std::unordered_map<W,std::unordered_set<W>> spellings;
 static std::vector<std::pair<W,W>> originalRows;
-static std::vector<W> candidates;static size_t page=0;static bool selectMode=false;
+static InputIndex indexer;
+static std::vector<W> candidates,candidateReadings;static size_t page=0,cursor=0;static bool selectMode=false,expanded=false;static WNDPROC oldList;
+static size_t page_size(){return expanded?60:12;}
 static W widen(const std::string& s){
  if(s.empty())return {};
  int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s.data(),static_cast<int>(s.size()),nullptr,0);
@@ -80,8 +82,9 @@ static void load(){
   }
  };
  rows(101,[](W a,W b,W){if(!a.empty()&&!b.empty()){++rowCount;collect(a);originalRows.emplace_back(normalized(b),a);auto& v=dict[normalized(b)];if(std::find(v.begin(),v.end(),a)==v.end())v.push_back(a);}});
- rows(102,[](W a,W b,W c){aliases[a]=normalized(b);readings[normalized(b)]=c;});
- rows(103,[](W a,W b,W){auto k=normalized(a);spellings[k].insert(b);if(!readings.count(k))readings.emplace(k,b);});
+ rows(102,[](W a,W b,W c){aliases[a]=normalized(b);readings[normalized(b)]=c;indexer.add_alias(a,b,c);});
+ rows(103,[](W a,W b,W){auto k=normalized(a);spellings[k].insert(b);if(!readings.count(k))readings.emplace(k,b);indexer.add_syllable(a,b);});
+ indexer.build_broad(dict);
  // Reuse only unambiguous syllable spellings, never collapse distinct tone readings.
  std::unordered_map<W,std::vector<W>> byReading;
  for(const auto& x:dict){auto it=readings.find(x.first);if(it!=readings.end())byReading[it->second].push_back(x.first);}
@@ -90,25 +93,59 @@ static void load(){
 
 }
 static W text(HWND h){int n=GetWindowTextLengthW(h);W s(static_cast<size_t>(n)+1,L'\0');GetWindowTextW(h,s.data(),n+1);s.resize(n);return s;}
-static bool vni(){return SendMessageW(mode,CB_GETCURSEL,0,0)==0;}
-static W lookup_code(W s,bool useVni){
- s=lower(s);if(useVni){auto it=aliases.find(s);if(it!=aliases.end())s=it->second;}
- s=normalized(s);auto it=telexAlias.find(s);if(it!=telexAlias.end())return it->second;return s;
+static int input_mode(){return static_cast<int>(SendMessageW(mode,CB_GETCURSEL,0,0));}
+static bool vni(){return input_mode()==0;}
+static W nfc(W s){
+ if(s.empty())return s;
+ int n=NormalizeString(NormalizationC,s.data(),static_cast<int>(s.size()),nullptr,0);
+ if(n<=0)return s;W out(n,L'\0');n=NormalizeString(NormalizationC,s.data(),static_cast<int>(s.size()),out.data(),n);
+ if(n<=0)return s;out.resize(n);return out;
 }
-static W code(W s){return lookup_code(s,vni());}
-static W reading(W s){auto k=code(s);auto it=readings.find(k);if(it!=readings.end())return it->second;return s;}
-static void refresh(bool reset=true){
- if(reset){page=0;selectMode=false;candidates.clear();auto it=dict.find(code(text(input)));if(it!=dict.end())candidates=it->second;}
- SendMessageW(list,LB_RESETCONTENT,0,0);
- W r=reading(text(input));size_t start=page*12;
- for(size_t i=start;i<std::min(start+12,candidates.size());++i){
-  W line=std::to_wstring(i-start+1)+L". "+candidates[i]+L"   "+r;SendMessageW(list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(line.c_str()));
+static W token_key(W s,int m){auto k=indexer.key(nfc(s),m);auto it=telexAlias.find(k);return it==telexAlias.end()?k:it->second;}
+static W lookup_code(W s,bool useVni){return token_key(s,useVni?0:1);}
+static W reading(W s){std::vector<W> v;for(auto& token:words(nfc(s)))v.push_back(indexer.reading(token,input_mode()));return join_words(v);}
+static bool checked(HWND h){return SendMessageW(h,BM_GETCHECK,0,0)==BST_CHECKED;}
+static void add_candidates(const W& key,const W& r,std::unordered_set<W>& seen){
+ auto it=dict.find(key);if(it==dict.end())return;
+ for(const auto& c:it->second)if(seen.insert(c).second){candidates.push_back(c);candidateReadings.push_back(r);}
+}
+static void search_input(W raw){
+ candidates.clear();candidateReadings.clear();auto tokens=words(nfc(raw));if(tokens.empty())return;
+ std::vector<W> keys,rs;for(auto& t:tokens){keys.push_back(token_key(t,input_mode()));rs.push_back(indexer.reading(t,input_mode()));}
+ std::unordered_set<W> seen;
+ add_candidates(join_words(keys),join_words(rs),seen);
+ if(tokens.size()==1){
+  W plain=vi_lower(tokens[0]);
+  if(checked(broadButton)&&ascii_letters(plain)&&vi_fold(rs[0])==plain){
+   auto i=indexer.broad.find(plain);if(i!=indexer.broad.end())for(auto& k:i->second){auto q=indexer.canonicalReading.find(k);add_candidates(k,q==indexer.canonicalReading.end()?plain:q->second,seen);}
+  }
+ }else if(tokens.size()<=4){
+  std::vector<W> combos{L""};for(const auto& k:keys){
+   auto it=dict.find(k);if(it==dict.end()){combos.clear();break;}
+   std::vector<W> next;for(const auto& p:combos){for(const auto& ch:it->second){next.push_back(p+ch);if(next.size()>=240)break;}if(next.size()>=240)break;}combos.swap(next);
+  }
+  for(auto& ch:combos)if(seen.insert(ch).second){candidates.push_back(ch);candidateReadings.push_back(join_words(rs));}
  }
- if(start<candidates.size())SendMessageW(list,LB_SETCURSEL,0,0);
- W label=L"Âm: "+r+L" | "+std::to_wstring(candidates.size())+L" ứng viên | Trang "+std::to_wstring(page+1)+(selectMode?L" | Chọn số":L"");
- if(!text(input).empty()&&candidates.empty())label+=L" | Không có mục từ";
- SetWindowTextW(status,label.c_str());
 }
+static void refresh(bool reset=true){
+ if(reset){page=0;cursor=0;selectMode=false;search_input(text(input));}
+ auto ps=page_size();size_t start=page*ps;
+ if(start>=candidates.size()&&page){page=0;start=0;}
+ SendMessageW(list,LB_RESETCONTENT,0,0);
+ size_t count=start<candidates.size()?std::min(ps,candidates.size()-start):0;
+ for(size_t i=0;i<(count+11)/12;++i)SendMessageW(list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(L""));
+ if(count){cursor=std::min(cursor,count-1);SendMessageW(list,LB_SETCURSEL,cursor/12,0);}else cursor=0;
+ W label=L"Âm: "+reading(text(input))+L" | "+std::to_wstring(candidates.size())+L" ứng viên | "+std::to_wstring(page+1)+L"/"+std::to_wstring(std::max<size_t>(1,(candidates.size()+ps-1)/ps))+(selectMode?L" | Chọn số":L"");
+ if(words(text(input)).size()>1)label+=L" | Từ điển + ghép âm";
+ if(!text(input).empty()&&candidates.empty())label+=L" | Không có mục từ";
+ SetWindowTextW(status,label.c_str());InvalidateRect(list,nullptr,TRUE);
+}
+static void toggle_expanded(bool on){
+ expanded=on;page=0;cursor=0;SetWindowTextW(expandButton,on?L"Thu gọn":L"Mở rộng");
+ MoveWindow(list,16,116,650,on?232:49,TRUE);
+ MoveWindow(output,16,on?358:175,650,on?207:390,TRUE);refresh(false);
+}
+static void page_move(int delta){if(delta<0){if(page)--page;}else if((page+1)*page_size()<candidates.size())++page;cursor=0;refresh(false);}
 // Draw exact glyph indices for Hán-Nôm candidates, including supplementary IVS.
 static bool draw_candidate(HDC dc,const W& s,int x,int y){
  if(!renderFace)return false;
@@ -125,24 +162,36 @@ static bool draw_candidate(HDC dc,const W& s,int x,int y){
  return ExtTextOutW(dc,x,y,ETO_GLYPH_INDEX,nullptr,reinterpret_cast<LPCWSTR>(glyphs.data()),static_cast<UINT>(glyphs.size()),nullptr)!=0;
 }
 static void append(W s){SendMessageW(output,EM_SETSEL,static_cast<WPARAM>(-1),static_cast<LPARAM>(-1));SendMessageW(output,EM_REPLACESEL,TRUE,reinterpret_cast<LPARAM>(s.c_str()));SetWindowTextW(input,L"");SetFocus(input);}
-static void choose(size_t i){size_t at=page*12+i;if(at<candidates.size())append(candidates[at]);}
+static void choose(size_t i){size_t at=page*page_size()+i;if(at<candidates.size())append(candidates[at]);}
+static LRESULT CALLBACK grid_proc(HWND h,UINT m,WPARAM w,LPARAM l){
+ if(m==WM_LBUTTONDOWN){
+  POINT p{static_cast<short>(LOWORD(l)),static_cast<short>(HIWORD(l))};RECT rc{};GetClientRect(h,&rc);
+  auto hit=SendMessageW(h,LB_ITEMFROMPOINT,0,l);if(!HIWORD(hit)&&rc.right>0&&p.x>=0&&p.x<rc.right){
+   size_t col=std::min<size_t>(11,static_cast<size_t>(p.x)*12/rc.right);choose(static_cast<size_t>(LOWORD(hit))*12+col);return 0;}
+ }
+ return CallWindowProcW(oldList,h,m,w,l);
+}
 static LRESULT CALLBACK input_proc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_GETDLGCODE)return CallWindowProcW(oldInput,h,m,w,l)|DLGC_WANTALLKEYS;
  if(m==WM_KEYDOWN){
-  if(w==VK_TAB&&vni()){selectMode=!selectMode;refresh(false);return 0;}
-  if(w==VK_LEFT||w==VK_PRIOR){if(page)--page;refresh(false);return 0;}
-  if(w==VK_RIGHT||w==VK_NEXT){if((page+1)*12<candidates.size())++page;refresh(false);return 0;}
-  if(w==VK_UP||w==VK_DOWN){auto i=SendMessageW(list,LB_GETCURSEL,0,0);auto n=SendMessageW(list,LB_GETCOUNT,0,0);if(n>0)SendMessageW(list,LB_SETCURSEL,std::clamp<LRESULT>(i+(w==VK_UP?-1:1),0,n-1),0);return 0;}
+  if(w==VK_TAB){selectMode=!selectMode;refresh(false);return 0;}
+  if(w==VK_LEFT){page_move(-1);return 0;}
+  if(w==VK_RIGHT){page_move(1);return 0;}
+  if(w==VK_PRIOR||w==VK_NEXT){if(!expanded)toggle_expanded(true);else page_move(w==VK_PRIOR?-1:1);return 0;}
+  if(w==VK_UP||w==VK_DOWN){
+   if(!expanded){toggle_expanded(true);return 0;}
+   size_t start=page*page_size(),count=start<candidates.size()?std::min(page_size(),candidates.size()-start):0;
+   if(count){if(w==VK_UP)cursor=cursor>=12?cursor-12:0;else cursor=std::min(count-1,cursor+12);refresh(false);}return 0;
+  }
   if(w==VK_ESCAPE){SetWindowTextW(h,L"");return 0;}
  }
  if(m==WM_CHAR){
   if(w==L'\t')return 0;
   if(w==L'\r'){append(reading(text(h)));return 0;}
-  if(w==L' '){append(reading(text(h))+L" ");return 0;}
-  if(w==L'+'||w==L'-'){if(w==L'+'&&(page+1)*12<candidates.size())++page;else if(w==L'-'&&page)--page;refresh(false);return 0;}
+  if(w==L' '){W s=text(h);if(!s.empty()&&s.back()!=L' '){s+=L' ';SetWindowTextW(h,s.c_str());SendMessageW(h,EM_SETSEL,s.size(),s.size());}return 0;}
+  if(w==L'+'||w==L'-'){page_move(w==L'+'?1:-1);return 0;}
   if(w>=L'1'&&w<=L'9'&&!candidates.empty()){
-   W next=lower(text(h))+static_cast<wchar_t>(w);
-   if(!vni()||selectMode||!aliases.count(next)){choose(static_cast<size_t>(w-L'1'));return 0;}
+   if(!vni()||selectMode||!indexer.accepts_digit(text(h),static_cast<wchar_t>(w))){choose(static_cast<size_t>(w-L'1'));return 0;}
   }
  }
  return CallWindowProcW(oldInput,h,m,w,l);
